@@ -373,7 +373,7 @@ async function load(reset = true) {
   const seq = ++loadSeq; // ignore responses from older requests (fixes unrelated results while typing)
   if (reset) { state.offset = 0; state.items = []; $("#list").innerHTML = '<div class="loading">Loading opportunities\u2026</div>'; }
   if (reset && state.tab === "all") loadAnnouncement();
-  if (state.tab === "cbt") { if (window.CBT) CBT.show(); return; }   // CBT Practice page is drawn by cbt.js
+  if (state.tab === "cbt") { if (window.CBT) await CBT.show(); return; }   // CBT Practice page is drawn by cbt.js
   if (state.tab === "saved") { state.items = Object.values(savedItems); state.total = state.items.length; render(); return; }
   if (state.tab === "plan") { renderPlan(); return; }
   if (isNewsTab()) { await loadNews(seq); return; }
@@ -807,6 +807,7 @@ async function refresh() {
   state.newOnly = 0;
   const b = $("#refreshBtn"); if (b) b.classList.add("spin");
   Object.keys(localStorage).filter((k) => k.startsWith("cache:")).forEach((k) => localStorage.removeItem(k));
+  if (window.CBT && CBT.invalidate) CBT.invalidate();
   await load(); if (b) b.classList.remove("spin"); window.scrollTo(0, 0);
 }
 if ($("#refreshBtn")) $("#refreshBtn").onclick = refresh;
