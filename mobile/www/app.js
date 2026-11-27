@@ -373,6 +373,7 @@ async function load(reset = true) {
   const seq = ++loadSeq; // ignore responses from older requests (fixes unrelated results while typing)
   if (reset) { state.offset = 0; state.items = []; $("#list").innerHTML = '<div class="loading">Loading opportunities\u2026</div>'; }
   if (reset && state.tab === "all") loadAnnouncement();
+  if (state.tab === "cbt") { if (window.CBT) CBT.show(); return; }   // CBT Practice page is drawn by cbt.js
   if (state.tab === "saved") { state.items = Object.values(savedItems); state.total = state.items.length; render(); return; }
   if (state.tab === "plan") { renderPlan(); return; }
   if (isNewsTab()) { await loadNews(seq); return; }
@@ -491,8 +492,9 @@ function openNewsDetail(i) {
 }
 function setMode() {
   document.body.classList.toggle("mode-news", isNewsTab());
-  document.querySelectorAll(".hubbtn").forEach((b) => b.classList.toggle("on", (state.tab === "news" && b.id === "newsBtn") || (state.tab === "tech" && b.id === "techBtn") || (state.tab === "jobs" && b.id === "jobsBtn") || (!isNewsTab() && b.id === "schBtn")));
-  if (state.tab === "jobs") document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on")); // Jobs has no bottom tab
+  document.body.classList.toggle("mode-cbt", state.tab === "cbt"); if (state.tab !== "cbt") document.body.classList.remove("cbt-test");
+  document.querySelectorAll(".hubbtn").forEach((b) => b.classList.toggle("on", (state.tab === "news" && b.id === "newsBtn") || (state.tab === "tech" && b.id === "techBtn") || (state.tab === "jobs" && b.id === "jobsBtn") || (state.tab === "cbt" && b.id === "cbtBtn") || (!isNewsTab() && state.tab !== "cbt" && b.id === "schBtn")));
+  if (state.tab === "jobs" || state.tab === "cbt") document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on")); // Jobs / CBT have no bottom tab
   const jk = $("#jobKindBar"); if (jk) jk.classList.toggle("hidden", state.tab !== "jobs");
   const q = $("#q"); if (q) q.placeholder = state.tab === "news" ? "Search school news, e.g. UNILAG admission list\u2026" : state.tab === "tech" ? "Search tech updates, e.g. AI, Starlink\u2026" : state.tab === "jobs" ? "Search jobs, e.g. graduate trainee, Lagos, remote\u2026" : "Search scholarships, e.g. PhD Canada\u2026";
 }
@@ -601,7 +603,7 @@ function nextBoost() { boostIdx = (boostIdx + 1) % BOOSTS.length; const b = $("#
 // Gentle pop-up: 3s after open, then every 5 min. Sits above tab bar + ad, auto-hides after 8s, tap \u2715 or swipe to clear.
 let toastTimer;
 function showBoostToast() {
-  if (document.querySelector(".sheet:not(.hidden)") || document.hidden) return; // never over a sheet or when app is in background
+  if (document.querySelector(".sheet:not(.hidden)") || document.hidden || (window.CBT && CBT.inTest())) return; // never over a sheet, in background, or during a CBT test
   hideBoostToast();
   const [q, tag] = BOOSTS[boostIdx]; boostIdx = (boostIdx + 1) % BOOSTS.length;
   const t = document.createElement("div"); t.className = "toast"; t.id = "toast";
@@ -819,6 +821,7 @@ if ($("#newsBtn")) $("#newsBtn").onclick = () => document.querySelector('.tabs [
 if ($("#techBtn")) $("#techBtn").onclick = () => document.querySelector('.tabs [data-tab="tech"]').click();
 if ($("#jobKind")) $("#jobKind").onchange = () => { state.jobKind = $("#jobKind").value; load(); window.scrollTo(0, 0); }; // category change: plain reload, no ad
 if ($("#jobsBtn")) $("#jobsBtn").onclick = () => { if (state.tab === "jobs") return; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "jobs"; setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(); };
+if ($("#cbtBtn")) $("#cbtBtn").onclick = () => { if (state.tab === "cbt") return; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "cbt"; setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(); }; // CBT Practice (section switch = same rule as the other hub buttons)
 $("#filtersBtn").onclick = () => $("#sheet").classList.remove("hidden");
 $("#apply").onclick = () => { state.level = $("#fLevel").value; state.funding = $("#fFunding").value; state.tier = $("#fTier").value; state.country = $("#fCountry").value.trim(); state.added = +($("#fAdded").value || 0); state.dlFrom = $("#fFrom").value; state.dlTo = $("#fTo").value; state.expired = $("#fExpired").checked ? 1 : 0; $("#sheet").classList.add("hidden"); load(); };
 $("#clear").onclick = () => { ["fLevel", "fFunding", "fTier", "fAdded", "fFrom", "fTo"].forEach((id) => ($("#" + id).value = "")); $("#fCountry").value = ""; $("#fExpired").checked = false; };
@@ -903,6 +906,7 @@ async function init() {
   }
   function openFromNotif(data) {
     data = data || {};
+    if (data.cbt) { if (window.CBT) CBT.open(data.cbt); state.tab = "cbt"; document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on")); setMode(); load(); window.scrollTo(0, 0); return; } // "starts in 10 minutes" reminder
     if (data.s) return openById(data.s);
     if (data.n) return openNewsById(data.n);
     if (data.newOnly) { state.newOnly = 1; state.tab = "all"; state.q = ""; $("#q").value = ""; state.region = data.region || "";
