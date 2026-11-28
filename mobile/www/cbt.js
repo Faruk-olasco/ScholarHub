@@ -44,7 +44,6 @@
       bySchool: true,
       schoolLabel: "Institution",
       schoolPlural: "institutions",
-      needReg: false,
     },
     {
       id: "UNIV",
@@ -56,9 +55,6 @@
       bySchool: true,
       schoolLabel: "University",
       schoolPlural: "universities",
-      needReg: true,
-      regLabel: "Matric / Reg Number",
-      regHint: "e.g. 230491 or CSC/2024/019",
     },
     {
       id: "SCHOOL",
@@ -70,9 +66,6 @@
       bySchool: true,
       schoolLabel: "School",
       schoolPlural: "schools",
-      needReg: true,
-      regLabel: "Class / Admission No.",
-      regHint: "e.g. SS3A or ADM-104",
     },
   ];
   const examMeta = (id) => EXAMS.find((e) => e.id === id) || EXAMS[0];
@@ -97,11 +90,9 @@
     if (!d) { d = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10); LS.set("cbt:dev", d); }
     return d;
   }
-  function profile() { return LS.get("cbt:profile", { name: "", reg: "" }); }
-  function saveProfile(name, reg) {
-    const p = profile();
-    if (name !== undefined) p.name = String(name || "").replace(/\s+/g, " ").trim().slice(0, 60);
-    if (reg !== undefined) p.reg = String(reg || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  function profile() { return LS.get("cbt:profile", { name: "" }); }
+  function saveProfile(name) {
+    const p = { name: String(name || "").replace(/\s+/g, " ").trim().slice(0, 60) };
     LS.set("cbt:profile", p);
     return p;
   }
@@ -153,7 +144,6 @@
           school: res.school || null,
           subject: res.subject,
           student_name: res.studentName,
-          reg_no: res.regNo || null,
           device_id: devId(),
           score: res.score,
           total: res.total,
@@ -393,19 +383,18 @@
 
   function candidateStripHtml(ex) {
     const p = profile();
-    if (S.editName || !p.name || (ex.needReg && !p.reg)) {
+    if (S.editName || !p.name) {
       return `<div class="cb-card cb-cand">
-        <h3>\ud83d\udc64 Candidate details</h3>
-        <div class="cb-muted" style="margin-bottom:8px">Enter your name now so it appears on your result${ex.needReg ? " and school score sheet" : " and any active leaderboard"}.</div>
-        <input id="cbPName" class="cb-inp" type="text" maxlength="60" placeholder="Your full name (e.g. Adebayo Pelumi)" value="${esc(p.name)}">
-        ${ex.needReg ? `<input id="cbPReg" class="cb-inp" type="text" maxlength="40" placeholder="${esc(ex.regLabel + " (" + ex.regHint + ")")}" value="${esc(p.reg)}">` : ""}
+        <h3>\ud83d\udc64 Candidate Name</h3>
+        <div class="cb-muted" style="margin-bottom:8px">Enter your name so it appears on your result and any active leaderboard.</div>
+        <input id="cbPName" class="cb-inp" type="text" maxlength="60" placeholder="Your name (e.g. Adebayo Pelumi)" value="${esc(p.name)}">
         <div class="cb-cand-act">
           ${p.name ? `<button class="ghost" id="cbPCancel">Cancel</button>` : ""}
           <button style="background:${ex.color}" id="cbPSave">Save name</button>
         </div>
       </div>`;
     }
-    return `<div class="cb-cand-bar"><span>\ud83d\udc64 <b>${esc(p.name)}</b>${ex.needReg && p.reg ? ` \u00b7 <small>${esc(p.reg)}</small>` : ""}</span><button id="cbPEdit" style="color:${ex.color}">Edit</button></div>`;
+    return `<div class="cb-cand-bar"><span>\ud83d\udc64 <b>${esc(p.name)}</b></span><button id="cbPEdit" style="color:${ex.color}">Edit</button></div>`;
   }
 
   function renderExam() {
@@ -418,7 +407,7 @@
     let top;
     if (!cur) top = `<div class="cb-next" ${heroBg}><div class="lbl">${esc(S.school || "Next scheduled test")}</div><div class="sub">No test scheduled right now</div><div class="info">New ${esc(S.school || ex.name)} sessions appear on the timetable below as soon as they are scheduled. Tap \u21bb to refresh.</div></div>`;
     else {
-      const when = `${isToday(sStart(cur)) ? "Today" : fmtD(sStart(cur))} \u00b7 ${fmtT(sStart(cur))} \u2013 ${fmtT(sEnd(cur))} \u00b7 ${cur.n_questions} questions${cur.leaderboard ? " \u00b7 \ud83c\udfc6 Leaderboard" : ""}${cur.access_code ? " \u00b7 \ud83d\udd12 Code" : ""}`;
+      const when = `${isToday(sStart(cur)) ? "Today" : fmtD(sStart(cur))} \u00b7 ${fmtT(sStart(cur))} \u2013 ${fmtT(sEnd(cur))} \u00b7 ${cur.n_questions} questions${cur.leaderboard ? " \u00b7 \ud83c\udfc6 Leaderboard" : ""}`;
       let big = "", btn = "";
       if (ph === "before") { big = `<div class="cd" id="cbCd">${hms(sStart(cur) - now())}</div><div class="info">Set your name above and stay on this page \u2014 starts automatically at 00:00.</div>`; btn = `<button disabled style="color:${ex.dark}">Test not started yet</button>`; }
       else if (ph === "live" && !res) { big = `<div class="cd" id="cbCd">${hms(sEnd(cur) - now())}</div><div class="info">The test is LIVE. Time left until it closes for everyone.</div>`; btn = `<button data-start="${cur.id}" style="color:${ex.dark}">Start test now</button>`; }
@@ -448,10 +437,8 @@
     const pc = $("#cbPCancel"); if (pc) pc.onclick = () => { S.editName = false; renderExam(); };
     const ps = $("#cbPSave"); if (ps) ps.onclick = () => {
       const nm = ($("#cbPName") ? $("#cbPName").value : "").trim();
-      const rg = ($("#cbPReg") ? $("#cbPReg").value : "").trim();
-      if (nm.length < 2) { alert("Please enter your full name (at least 2 letters)."); return; }
-      if (ex.needReg && rg.length < 2) { alert("Please enter your " + ex.regLabel + "."); return; }
-      saveProfile(nm, ex.needReg ? rg : undefined);
+      if (nm.length < 2) { alert("Please enter your name (at least 2 letters)."); return; }
+      saveProfile(nm);
       S.editName = false; renderExam();
     };
     root().querySelectorAll("[data-start]").forEach((st) => (st.onclick = () => startTest(+st.dataset.start, false)));
@@ -479,20 +466,18 @@
     };
   }
 
-  // ---------- candidate check-in before starting if name / reg / access_code is needed ----------
+  // ---------- candidate check-in before starting (Name ONLY, nothing else) ----------
   function renderCheckin() {
     document.body.classList.remove("cbt-test");
     const s = S.sessions.find((x) => x.id === S.pendingSid);
     if (!s || phaseOf(s) !== "live") { S.pendingSid = null; S.view = "exam"; return render(); }
-    const ex = examMeta(s.exam), p = profile(), needCode = !!String(s.access_code || "").trim();
+    const ex = examMeta(s.exam), p = profile();
     root().innerHTML = `${crumb((s.school ? s.school + " \u00b7 " : "") + s.subject, ex.color)}<div class="cb-page">
       <div class="cb-card cb-cand">
         <h3>\ud83d\udcdd Enter CBT Hall</h3>
-        <div class="cb-muted" style="margin-bottom:10px">Confirm your details before starting <b>${esc(s.subject)}</b>. Time remaining: <b id="cbChkTm">${hms(sEnd(s) - now())}</b>.</div>
-        <label class="cb-lbl">Full Name</label>
+        <div class="cb-muted" style="margin-bottom:10px">Enter your name before starting <b>${esc(s.subject)}</b>. Time remaining: <b id="cbChkTm">${hms(sEnd(s) - now())}</b>.</div>
+        <label class="cb-lbl">Your Name</label>
         <input id="cbChkName" class="cb-inp" type="text" maxlength="60" placeholder="e.g. Adebayo Pelumi" value="${esc(p.name)}">
-        ${ex.needReg ? `<label class="cb-lbl">${esc(ex.regLabel)}</label><input id="cbChkReg" class="cb-inp" type="text" maxlength="40" placeholder="${esc(ex.regHint)}" value="${esc(p.reg)}">` : ""}
-        ${needCode ? `<label class="cb-lbl">Test Access Code</label><input id="cbChkCode" class="cb-inp" type="text" maxlength="30" placeholder="Enter code from ${esc(s.school || s.exam)}">` : ""}
         <button class="cb-btn" style="background:${ex.color}" id="cbChkGo">Start Timed Test Now \u2192</button>
       </div>
     </div>`;
@@ -500,26 +485,21 @@
     const nameInp = $("#cbChkName"); if (nameInp && !p.name) nameInp.focus();
     $("#cbChkGo").onclick = () => {
       const nm = ($("#cbChkName").value || "").trim();
-      const rg = ex.needReg ? ($("#cbChkReg").value || "").trim() : p.reg;
-      const cd = needCode ? ($("#cbChkCode").value || "").trim() : "";
-      if (nm.length < 2) { alert("Please enter your full name before starting."); return; }
-      if (ex.needReg && rg.length < 2) { alert("Please enter your " + ex.regLabel + "."); return; }
-      if (needCode && cd.toLowerCase() !== String(s.access_code || "").trim().toLowerCase()) { alert("Incorrect test code. Please check with your school or lecturer."); return; }
-      saveProfile(nm, ex.needReg ? rg : undefined);
+      if (nm.length < 2) { alert("Please enter your name before starting."); return; }
+      saveProfile(nm);
       const sid = S.pendingSid; S.pendingSid = null;
       launchQuestions(sid);
     };
   }
 
   // ---------- the test ----------
-  async function startTest(sid, fromAuto) {
+  async function startTest(sid) {
     const s = S.sessions.find((x) => x.id === sid); if (!s || phaseOf(s) !== "live") { render(); return; }
-    const ex = examMeta(s.exam), p = profile(), needCode = !!String(s.access_code || "").trim();
-    if (!p.name || p.name.length < 2 || (ex.needReg && (!p.reg || p.reg.length < 2)) || needCode) {
+    const p = profile();
+    if (!p.name || p.name.length < 2) {
       S.pendingSid = sid; S.view = "checkin"; render(); window.scrollTo(0, 0);
       return;
     }
-    if (fromAuto) return launchQuestions(sid);
     return launchQuestions(sid);
   }
 
@@ -541,7 +521,6 @@
       subject: s.subject,
       leaderboard: !!s.leaderboard,
       studentName: p.name,
-      regNo: ex.needReg ? p.reg : "",
       qs: shuffle(pick),
       ans: {},
       idx: 0,
@@ -580,7 +559,6 @@
       subject: run.subject,
       leaderboard: !!run.leaderboard,
       studentName: run.studentName || profile().name || "",
-      regNo: run.regNo || "",
       at: now(),
       score,
       total: run.qs.length,
@@ -616,7 +594,7 @@
     const pct = Math.round((res.score / res.total) * 100);
     const adEvery = 10, hasNative = typeof nativeFeed !== "undefined" && nativeFeed;
     const subTag = (rv.school ? rv.school + " \u00b7 " : rv.exam + " \u00b7 ") + rv.subject;
-    const candLine = res.studentName ? `<div class="cb-res-name">\ud83d\udc64 ${esc(res.studentName)}${res.regNo ? " \u00b7 " + esc(res.regNo) : ""}</div>` : "";
+    const candLine = res.studentName ? `<div class="cb-res-name">\ud83d\udc64 ${esc(res.studentName)}</div>` : "";
     root().innerHTML = `${crumb(subTag + " Result", ex.color)}<div class="cb-page">
       <div class="cb-res" style="background:linear-gradient(135deg,${ex.dark},${ex.color})">${candLine}<div class="sm">${esc(subTag)} \u00b7 ${fmtD(res.at)} ${fmtT(res.at)}${res.auto ? " \u00b7 auto-submitted" : ""}</div><div class="big">${res.score} / ${res.total}</div><div class="sm">${pct}% \u00b7 ${res.total - res.score} wrong \u00b7 Time used ${hms(res.used)}</div></div>
       ${rv.leaderboard ? `<div id="cbResLb"></div>` : ""}
