@@ -907,7 +907,7 @@ async function init() {
   }
   function openFromNotif(data) {
     data = data || {};
-    if (data.cbt) { if (window.CBT) CBT.open(data.cbt); state.tab = "cbt"; document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on")); setMode(); load(); window.scrollTo(0, 0); return; } // "starts in 10 minutes" reminder
+    if (data.cbt) { if (window.CBT) CBT.open(data.cbt, data.school); state.tab = "cbt"; document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on")); setMode(); load(); window.scrollTo(0, 0); return; } // "starts in 10 minutes" reminder
     if (data.s) return openById(data.s);
     if (data.n) return openNewsById(data.n);
     if (data.newOnly) { state.newOnly = 1; state.tab = "all"; state.q = ""; $("#q").value = ""; state.region = data.region || "";
