@@ -1,7 +1,7 @@
-// ScholarHub - CBT Practice (JAMB, WAEC, NECO, Post-UTME, University CBT & School CBT) + floating WhatsApp button.
-// Loaded after app.js and uses its helpers ($, esc, api, openUrl, maybeInterstitial, LocalNotif, isNative, state, nativeFeed).
-// Rules (approved): tests run ONLY at scheduled times; answers hidden until Submit; auto-submit when time is up;
-// corrections readable for review_min after the test closes, then wiped from the phone; scores kept on the phone and reset every Monday.
+// ScholarHub - CBT Practice (JAMB, WAEC, NECO, Post-UTME, University CBT & School CBT) + Leaderboard + floating WhatsApp button.
+// Loaded after app.js and uses its helpers ($, esc, api, openUrl, maybeInterstitial, LocalNotif, isNative, state, nativeFeed, SB_URL, SB_HEADERS).
+// Rules: tests run ONLY at scheduled times; candidate enters name before starting; answers hidden until Submit; auto-submit when time is up;
+// optional per-subject leaderboard (`leaderboard = true`) auto-deletes from Supabase within 16 hours; local scores reset every Monday.
 (function () {
   "use strict";
   const $ = (s) => document.querySelector(s);
@@ -44,6 +44,7 @@
       bySchool: true,
       schoolLabel: "Institution",
       schoolPlural: "institutions",
+      needReg: false,
     },
     {
       id: "UNIV",
@@ -55,6 +56,9 @@
       bySchool: true,
       schoolLabel: "University",
       schoolPlural: "universities",
+      needReg: true,
+      regLabel: "Matric / Reg Number",
+      regHint: "e.g. 230491 or CSC/2024/019",
     },
     {
       id: "SCHOOL",
@@ -66,6 +70,9 @@
       bySchool: true,
       schoolLabel: "School",
       schoolPlural: "schools",
+      needReg: true,
+      regLabel: "Class / Admission No.",
+      regHint: "e.g. SS3A or ADM-104",
     },
   ];
   const examMeta = (id) => EXAMS.find((e) => e.id === id) || EXAMS[0];
@@ -84,6 +91,21 @@
     del: (k) => localStorage.removeItem(k),
   };
 
+  // ---------- candidate profile & anonymous device key ----------
+  function devId() {
+    let d = LS.get("cbt:dev", "");
+    if (!d) { d = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10); LS.set("cbt:dev", d); }
+    return d;
+  }
+  function profile() { return LS.get("cbt:profile", { name: "", reg: "" }); }
+  function saveProfile(name, reg) {
+    const p = profile();
+    if (name !== undefined) p.name = String(name || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    if (reg !== undefined) p.reg = String(reg || "").replace(/\s+/g, " ").trim().slice(0, 40);
+    LS.set("cbt:profile", p);
+    return p;
+  }
+
   let clockOffset = 0;                                              // server_now - Date.now(), so wrong phone clocks still match Supabase RLS
   const now = () => Date.now() + clockOffset;
   const sStart = (s) => new Date(s.starts_at).getTime();
@@ -97,13 +119,88 @@
   const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const enc = encodeURIComponent;
 
-  const S = { sessions: [], notices: [], settings: {}, tips: {}, exam: null, school: null, schoolQ: "", view: "pick", loaded: false, run: null, review: null, tick: null };
+  const S = {
+    sessions: [], notices: [], settings: {}, tips: {},
+    exam: null, school: null, schoolQ: "",
+    view: "pick", pendingSid: null, editName: false,
+    loaded: false, run: null, review: null, tick: null,
+  };
 
   // ---------- scores on the phone, reset every Monday 00:00 (Nigeria time) ----------
   function weekKey() { const d = new Date(now() + 3600000); const day = (d.getUTCDay() + 6) % 7; return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day)).toISOString().slice(0, 10); }
   function results() { let r = LS.get("cbt:results", null); if (!r || r.week !== weekKey()) { r = { week: weekKey(), list: [] }; LS.set("cbt:results", r); } return r; }
   function resultFor(sid) { return results().list.find((x) => x.sid === sid); }
   function saveResult(res) { const r = results(); r.list = r.list.filter((x) => x.sid !== res.sid); r.list.unshift(res); LS.set("cbt:results", r); }
+
+  // ---------- upload score to temporary 16-hour Supabase leaderboard / school sheet ----------
+  async function uploadScore(res) {
+    if (MOCK || !res || res.uploaded) return;
+    const shouldSave = !!(res.leaderboard || res.exam === "UNIV" || res.exam === "SCHOOL");
+    if (!shouldSave || !res.studentName) return;
+    try {
+      const url = ((window.SUPABASE_URL || "").replace(/\/$/, "")) + "/rest/v1/cbt_results";
+      const r = await fetch(url, {
+        method: "POST",
+        headers: {
+          apikey: window.SUPABASE_ANON_KEY,
+          Authorization: "Bearer " + window.SUPABASE_ANON_KEY,
+          "Content-Type": "application/json",
+          Prefer: "resolution=ignore-duplicates,return=minimal",
+        },
+        body: JSON.stringify({
+          session_id: res.sid,
+          exam: res.exam,
+          school: res.school || null,
+          subject: res.subject,
+          student_name: res.studentName,
+          reg_no: res.regNo || null,
+          device_id: devId(),
+          score: res.score,
+          total: res.total,
+          used_sec: Math.max(1, Math.round((res.used || 0) / 1000)),
+        }),
+      });
+      if (r.ok || r.status === 409) {
+        res.uploaded = true;
+        saveResult(res);
+      }
+    } catch (e) { console.warn("cbt score upload", e); }
+  }
+
+  async function fetchLeaderboard(sid) {
+    if (MOCK) {
+      const p = profile();
+      return [
+        { student_name: p.name || "Adebayo Pelumi", score: 8, total: 8, used_sec: 95 },
+        { student_name: "Chidinma Okafor", score: 7, total: 8, used_sec: 112 },
+        { student_name: "Ibrahim Musa", score: 7, total: 8, used_sec: 134 },
+      ];
+    }
+    try {
+      const r = await api(`/cbt_leaderboard?session_id=eq.${sid}&select=student_name,score,total,used_sec&order=score.desc,used_sec.asc,submitted_at.asc&limit=10`);
+      return r.items || [];
+    } catch (e) { return []; }
+  }
+
+  function leaderboardHtml(rows, subject, myName, color) {
+    const medals = ["\ud83e\udd47", "\ud83e\udd48", "\ud83e\udd49"];
+    const me = String(myName || "").trim().toLowerCase();
+    return `<div class="cb-card cb-lb">
+      <div class="cb-lb-hd"><h3>\ud83c\udfc6 Top 10 Leaderboard \u00b7 ${esc(subject)}</h3><button class="cb-lb-ref" id="cbLbRef" title="Refresh leaderboard">\u21bb</button></div>
+      ${rows.length
+        ? `<div class="cb-lb-list">${rows.map((x, i) => {
+            const isMe = me && String(x.student_name || "").trim().toLowerCase() === me;
+            return `<div class="cb-lb-row${isMe ? " me" : ""}" style="${isMe ? `border-color:${color}` : ""}">
+              <span class="rk">${medals[i] || (i + 1) + "."}</span>
+              <span class="nm">${esc(x.student_name)}</span>
+              <span class="tm">\u23f1 ${hms((x.used_sec || 0) * 1000)}</span>
+              <b class="sc" style="color:${color}">${x.score}/${x.total}</b>
+            </div>`;
+          }).join("")}</div>`
+        : `<div class="cb-muted">No submitted scores yet for this session. Be the first to finish!</div>`}
+      <div class="cb-muted" style="font-size:12px;margin-top:8px;text-align:center">Ranked by highest score, then fastest time \u00b7 Auto-clears within 16 hours.</div>
+    </div>`;
+  }
 
   // ---------- data ----------
   async function fetchAll(force) {
@@ -133,7 +230,7 @@
     try {
       const r = await api("/cbt_tips?exam=eq." + enc(exam) + "&subject=eq." + enc(subject) + "&select=topic,tip");
       let map = Object.fromEntries(r.items.map((t) => [t.topic, t.tip]));
-      if (!Object.keys(map).length && exam !== "JAMB") { // fallback to general JAMB topic tips if a custom school test uses standard topics
+      if (!Object.keys(map).length && exam !== "JAMB") {
         const r2 = await api("/cbt_tips?exam=eq.JAMB&subject=eq." + enc(subject) + "&select=topic,tip");
         map = Object.fromEntries(r2.items.map((t) => [t.topic, t.tip]));
       }
@@ -154,6 +251,12 @@
     || list.find((s) => phaseOf(s) === "review")
     || null;
   const currentSession = (ex, school) => pickCurrent(examSessions(ex, school));
+
+  function latestLeaderboardSession(sessions) {
+    const cutoff = now() - 16 * 3600000;
+    const active = sessions.filter((s) => s.leaderboard && sStart(s) <= now() && sEnd(s) >= cutoff);
+    return active.length ? active[active.length - 1] : null;
+  }
 
   function schoolsFor(ex) {
     const map = new Map();
@@ -196,6 +299,7 @@
   function render() {
     if (state.tab !== "cbt") return;
     if (S.view === "test" && S.run) return renderTest();
+    if (S.view === "checkin" && S.pendingSid) return renderCheckin();
     if (S.view === "result" && S.review) return renderResult();
     if (S.view === "schools" && S.exam) return renderSchools();
     if (S.view === "exam" && S.exam) return renderExam();
@@ -231,10 +335,11 @@
     document.body.classList.remove("cbt-test");
     root().innerHTML = `<div class="cb-pick"><h2>\ud83d\udcdd Free CBT Practice</h2><p>Choose your exam or institution category. Tests run at scheduled times, just like the real CBT hall.</p>
       ${EXAMS.map((e) => `<button class="cb-ex" data-exam="${e.id}"><div class="ic" style="background:${e.color}">${e.letter}</div><div class="tx"><b>${esc(e.name)}</b><span>${esc(e.desc)}</span>${categoryLineHtml(e)}</div><div class="arrow">\u203a</div></button>`).join("")}
-      ${noticeHtml(null, null)}</div>`;
+      ${noticeHtml(null, null)}
+      <div class="cb-note">\u2139\ufe0f Independent practice platform \u2014 ScholarHub is not affiliated with JAMB, WAEC, NECO, NUC or any government body. Practice questions are independent study materials; institutional tests are provided by participating educators.</div></div>`;
     root().querySelectorAll("[data-exam]").forEach((b) => (b.onclick = () => {
       const ex = examMeta(b.dataset.exam);
-      S.exam = ex.id; S.school = null; S.schoolQ = "";
+      S.exam = ex.id; S.school = null; S.schoolQ = ""; S.editName = false;
       S.view = ex.bySchool ? "schools" : "exam";
       render(); window.scrollTo(0, 0);
       if (!ex.bySchool) scheduleReminders(ex.id, null);
@@ -266,6 +371,7 @@
       ${all.length > 1 ? `<div class="cb-sbox"><input id="cbSchQ" type="search" placeholder="Search ${esc(ex.schoolLabel.toLowerCase())} name\u2026" value="${esc(S.schoolQ)}"></div>` : ""}
       <div id="cbSchList">${cardsHtml}</div>
       <div class="cb-card cb-partner"><h3>\ud83c\udfdb Upload questions for your ${esc(ex.schoolLabel.toLowerCase())}</h3><div class="cb-muted">${esc(partnerMsg)}</div><button class="cb-btn" style="background:${ex.color}" id="cbWaPartner">Contact ScholarHub on WhatsApp \u2197</button></div>
+      <div class="cb-note">\u2139\ufe0f Independent practice &amp; assessment platform \u2014 not an official portal of any government agency or exam board unless explicitly announced by your lecturer/school.</div>
     </div>`;
 
     bindCommon();
@@ -279,10 +385,27 @@
       };
     }
     root().querySelectorAll("[data-school]").forEach((b) => (b.onclick = () => {
-      S.school = b.dataset.school; S.view = "exam"; render(); window.scrollTo(0, 0);
+      S.school = b.dataset.school; S.editName = false; S.view = "exam"; render(); window.scrollTo(0, 0);
       scheduleReminders(ex.id, S.school);
     }));
     const wp = $("#cbWaPartner"); if (wp) wp.onclick = () => openUrl(S.settings.whatsapp_partner_url || S.settings.whatsapp_url || WA_DEFAULT);
+  }
+
+  function candidateStripHtml(ex) {
+    const p = profile();
+    if (S.editName || !p.name || (ex.needReg && !p.reg)) {
+      return `<div class="cb-card cb-cand">
+        <h3>\ud83d\udc64 Candidate details</h3>
+        <div class="cb-muted" style="margin-bottom:8px">Enter your name now so it appears on your result${ex.needReg ? " and school score sheet" : " and any active leaderboard"}.</div>
+        <input id="cbPName" class="cb-inp" type="text" maxlength="60" placeholder="Your full name (e.g. Adebayo Pelumi)" value="${esc(p.name)}">
+        ${ex.needReg ? `<input id="cbPReg" class="cb-inp" type="text" maxlength="40" placeholder="${esc(ex.regLabel + " (" + ex.regHint + ")")}" value="${esc(p.reg)}">` : ""}
+        <div class="cb-cand-act">
+          ${p.name ? `<button class="ghost" id="cbPCancel">Cancel</button>` : ""}
+          <button style="background:${ex.color}" id="cbPSave">Save name</button>
+        </div>
+      </div>`;
+    }
+    return `<div class="cb-cand-bar"><span>\ud83d\udc64 <b>${esc(p.name)}</b>${ex.needReg && p.reg ? ` \u00b7 <small>${esc(p.reg)}</small>` : ""}</span><button id="cbPEdit" style="color:${ex.color}">Edit</button></div>`;
   }
 
   function renderExam() {
@@ -295,72 +418,148 @@
     let top;
     if (!cur) top = `<div class="cb-next" ${heroBg}><div class="lbl">${esc(S.school || "Next scheduled test")}</div><div class="sub">No test scheduled right now</div><div class="info">New ${esc(S.school || ex.name)} sessions appear on the timetable below as soon as they are scheduled. Tap \u21bb to refresh.</div></div>`;
     else {
-      const when = `${isToday(sStart(cur)) ? "Today" : fmtD(sStart(cur))} \u00b7 ${fmtT(sStart(cur))} \u2013 ${fmtT(sEnd(cur))} \u00b7 ${cur.n_questions} questions${cur.access_code ? " \u00b7 \ud83d\udd12 Code required" : ""}`;
+      const when = `${isToday(sStart(cur)) ? "Today" : fmtD(sStart(cur))} \u00b7 ${fmtT(sStart(cur))} \u2013 ${fmtT(sEnd(cur))} \u00b7 ${cur.n_questions} questions${cur.leaderboard ? " \u00b7 \ud83c\udfc6 Leaderboard" : ""}${cur.access_code ? " \u00b7 \ud83d\udd12 Code" : ""}`;
       let big = "", btn = "";
-      if (ph === "before") { big = `<div class="cd" id="cbCd">${hms(sStart(cur) - now())}</div><div class="info">Starts automatically. Be on this page when the time comes.</div>`; btn = `<button disabled style="color:${ex.dark}">Test not started yet</button>`; }
+      if (ph === "before") { big = `<div class="cd" id="cbCd">${hms(sStart(cur) - now())}</div><div class="info">Set your name above and stay on this page \u2014 starts automatically at 00:00.</div>`; btn = `<button disabled style="color:${ex.dark}">Test not started yet</button>`; }
       else if (ph === "live" && !res) { big = `<div class="cd" id="cbCd">${hms(sEnd(cur) - now())}</div><div class="info">The test is LIVE. Time left until it closes for everyone.</div>`; btn = `<button data-start="${cur.id}" style="color:${ex.dark}">Start test now</button>`; }
-      else if (ph === "live" && res) { big = `<div class="cd">${res.score} / ${res.total}</div><div class="info">Submitted. Corrections open until ${fmtT(sRev(cur))}.</div>`; btn = `<button data-review="${cur.id}" style="color:${ex.dark}">See corrections</button>`; }
-      else if (ph === "review" && res) { big = `<div class="cd">${res.score} / ${res.total}</div><div class="info">Test closed. Corrections open until ${fmtT(sRev(cur))}.</div>`; btn = `<button data-review="${cur.id}" style="color:${ex.dark}">See corrections</button>`; }
+      else if (ph === "live" && res) { big = `<div class="cd">${res.score} / ${res.total}</div><div class="info">${res.studentName ? esc(res.studentName) + " \u00b7 " : ""}Submitted. Corrections open until ${fmtT(sRev(cur))}.</div>`; btn = `<button data-review="${cur.id}" style="color:${ex.dark}">See corrections${cur.leaderboard ? " & leaderboard" : ""}</button>`; }
+      else if (ph === "review" && res) { big = `<div class="cd">${res.score} / ${res.total}</div><div class="info">${res.studentName ? esc(res.studentName) + " \u00b7 " : ""}Test closed. Corrections open until ${fmtT(sRev(cur))}.</div>`; btn = `<button data-review="${cur.id}" style="color:${ex.dark}">See corrections${cur.leaderboard ? " & leaderboard" : ""}</button>`; }
       else { big = `<div class="cd">Closed</div><div class="info">You missed this test. Check the timetable below for the next subject.</div>`; }
       top = `<div class="cb-next${ph === "live" ? " live" : ""}" ${ph === "live" ? "" : heroBg}><div class="lbl">${ph === "live" ? "\ud83d\udfe2 Live now" : ph === "review" ? "Just finished" : "Next scheduled test"}${S.school ? " \u00b7 " + esc(S.school) : ""}</div><div class="sub">${esc(cur.subject)}</div><div class="info">${when}</div>${big}${btn}</div>`;
     }
     const dayStart = new Date(now()); dayStart.setHours(0, 0, 0, 0);
     const tt = sessions.filter((s) => sStart(s) >= dayStart.getTime() && sStart(s) < dayStart.getTime() + 14 * 864e5);
     let lastDay = ""; const rows = tt.map((s) => { const d = isToday(sStart(s)) ? "Today (" + new Date(sStart(s)).toLocaleDateString([], { weekday: "short" }) + ")" : fmtD(sStart(s)); const first = d !== lastDay; lastDay = d; const p = phaseOf(s); const r = resultFor(s.id);
+      const lbIcon = s.leaderboard ? ' <span title="Leaderboard active">\ud83c\udfc6</span>' : "";
       const pill = p === "live" && !r ? `<button class="pill live cb-act" data-start="${s.id}">LIVE \u00b7 Start</button>`
         : (p === "live" || p === "review") && r ? `<button class="pill done cb-act" data-review="${s.id}">${r.score}/${r.total} \u00b7 Review</button>`
         : p === "over" || p === "review" ? (r ? `<i class="pill done">${r.score}/${r.total}</i>` : '<i class="pill miss">Missed</i>')
         : cur && s.id === cur.id ? '<i class="pill next">Next</i>' : "";
-      return `<tr class="${isToday(sStart(s)) ? "today" : ""}"><td>${first ? d : ""}</td><td>${esc(s.subject)}${pill}</td><td>${fmtT(sStart(s))}</td></tr>`; }).join("");
+      return `<tr class="${isToday(sStart(s)) ? "today" : ""}"><td>${first ? d : ""}</td><td>${esc(s.subject)}${lbIcon}${pill}</td><td>${fmtT(sStart(s))}</td></tr>`; }).join("");
     const my = results().list.filter((r) => r.exam === ex.id && (!ex.bySchool || (r.school || "General") === S.school));
+    const lbSess = latestLeaderboardSession(sessions);
     const headTitle = ex.bySchool ? `${S.school} \u00b7 ${ex.name}` : `${ex.name} \u00b7 CBT Practice`;
-    root().innerHTML = `${crumb(headTitle, ex.color)}<div class="cb-page">${top}${noticeHtml(ex.id, S.school)}
+    root().innerHTML = `${crumb(headTitle, ex.color)}<div class="cb-page">${candidateStripHtml(ex)}${top}${noticeHtml(ex.id, S.school)}
+      ${lbSess ? `<div id="cbExamLb"></div>` : ""}
       <div class="cb-card"><h3>\ud83d\udcc5 ${S.school ? esc(S.school) + " Timetable" : "Timetable"}</h3>${rows ? `<table class="cb-tt"><tr><th>Day</th><th>Subject / Course</th><th>Time</th></tr>${rows}</table>` : '<div class="cb-muted">No upcoming tests scheduled yet. Tap \u21bb at the top to refresh.</div>'}</div>
-      <div class="cb-card cb-score"><h3>\ud83d\udcc8 Your scores this week</h3>${my.length ? my.map((r) => `<div><span>${esc(r.subject)} \u00b7 ${fmtD(r.at)} ${fmtT(r.at)}</span><b>${r.score} / ${r.total}</b></div>`).join("") : '<div class="cb-muted">No test taken yet this week.</div>'}<div class="cb-muted" style="text-align:center;margin-top:8px">Scores are kept on this phone only and reset every Monday.</div></div></div>`;
+      <div class="cb-card cb-score"><h3>\ud83d\udcc8 Your scores this week</h3>${my.length ? my.map((r) => `<div><span>${esc(r.subject)}${r.studentName ? " (" + esc(r.studentName) + ")" : ""} \u00b7 ${fmtD(r.at)} ${fmtT(r.at)}</span><b>${r.score} / ${r.total}</b></div>`).join("") : '<div class="cb-muted">No test taken yet this week.</div>'}<div class="cb-muted" style="text-align:center;margin-top:8px">Scores are kept on this phone only and reset every Monday.</div></div></div>`;
     bindCommon();
-    root().querySelectorAll("[data-start]").forEach((st) => (st.onclick = () => startTest(+st.dataset.start)));
+    const pe = $("#cbPEdit"); if (pe) pe.onclick = () => { S.editName = true; renderExam(); const i = $("#cbPName"); if (i) i.focus(); };
+    const pc = $("#cbPCancel"); if (pc) pc.onclick = () => { S.editName = false; renderExam(); };
+    const ps = $("#cbPSave"); if (ps) ps.onclick = () => {
+      const nm = ($("#cbPName") ? $("#cbPName").value : "").trim();
+      const rg = ($("#cbPReg") ? $("#cbPReg").value : "").trim();
+      if (nm.length < 2) { alert("Please enter your full name (at least 2 letters)."); return; }
+      if (ex.needReg && rg.length < 2) { alert("Please enter your " + ex.regLabel + "."); return; }
+      saveProfile(nm, ex.needReg ? rg : undefined);
+      S.editName = false; renderExam();
+    };
+    root().querySelectorAll("[data-start]").forEach((st) => (st.onclick = () => startTest(+st.dataset.start, false)));
     root().querySelectorAll("[data-review]").forEach((rv) => (rv.onclick = () => openReview(+rv.dataset.review)));
+    if (lbSess) {
+      const drawLb = async () => {
+        const box = $("#cbExamLb"); if (!box) return;
+        const rowsLb = await fetchLeaderboard(lbSess.id);
+        const box2 = $("#cbExamLb"); if (!box2) return;
+        box2.innerHTML = leaderboardHtml(rowsLb, lbSess.subject, profile().name, ex.color);
+        const rf = box2.querySelector("#cbLbRef"); if (rf) rf.onclick = drawLb;
+      };
+      drawLb();
+    }
   }
   function bindCommon() {
     const b = root().querySelector("[data-back]");
     if (b) b.onclick = () => {
       const ex = examMeta(S.exam);
-      if (S.view === "schools") { S.view = "pick"; S.exam = null; S.school = null; }
+      if (S.view === "checkin") { S.pendingSid = null; S.view = "exam"; }
+      else if (S.view === "schools") { S.view = "pick"; S.exam = null; S.school = null; }
       else if (S.view === "exam") { if (ex.bySchool) { S.view = "schools"; S.school = null; } else { S.view = "pick"; S.exam = null; } }
       else S.view = "exam";
       render(); window.scrollTo(0, 0);
     };
   }
 
+  // ---------- candidate check-in before starting if name / reg / access_code is needed ----------
+  function renderCheckin() {
+    document.body.classList.remove("cbt-test");
+    const s = S.sessions.find((x) => x.id === S.pendingSid);
+    if (!s || phaseOf(s) !== "live") { S.pendingSid = null; S.view = "exam"; return render(); }
+    const ex = examMeta(s.exam), p = profile(), needCode = !!String(s.access_code || "").trim();
+    root().innerHTML = `${crumb((s.school ? s.school + " \u00b7 " : "") + s.subject, ex.color)}<div class="cb-page">
+      <div class="cb-card cb-cand">
+        <h3>\ud83d\udcdd Enter CBT Hall</h3>
+        <div class="cb-muted" style="margin-bottom:10px">Confirm your details before starting <b>${esc(s.subject)}</b>. Time remaining: <b id="cbChkTm">${hms(sEnd(s) - now())}</b>.</div>
+        <label class="cb-lbl">Full Name</label>
+        <input id="cbChkName" class="cb-inp" type="text" maxlength="60" placeholder="e.g. Adebayo Pelumi" value="${esc(p.name)}">
+        ${ex.needReg ? `<label class="cb-lbl">${esc(ex.regLabel)}</label><input id="cbChkReg" class="cb-inp" type="text" maxlength="40" placeholder="${esc(ex.regHint)}" value="${esc(p.reg)}">` : ""}
+        ${needCode ? `<label class="cb-lbl">Test Access Code</label><input id="cbChkCode" class="cb-inp" type="text" maxlength="30" placeholder="Enter code from ${esc(s.school || s.exam)}">` : ""}
+        <button class="cb-btn" style="background:${ex.color}" id="cbChkGo">Start Timed Test Now \u2192</button>
+      </div>
+    </div>`;
+    bindCommon();
+    const nameInp = $("#cbChkName"); if (nameInp && !p.name) nameInp.focus();
+    $("#cbChkGo").onclick = () => {
+      const nm = ($("#cbChkName").value || "").trim();
+      const rg = ex.needReg ? ($("#cbChkReg").value || "").trim() : p.reg;
+      const cd = needCode ? ($("#cbChkCode").value || "").trim() : "";
+      if (nm.length < 2) { alert("Please enter your full name before starting."); return; }
+      if (ex.needReg && rg.length < 2) { alert("Please enter your " + ex.regLabel + "."); return; }
+      if (needCode && cd.toLowerCase() !== String(s.access_code || "").trim().toLowerCase()) { alert("Incorrect test code. Please check with your school or lecturer."); return; }
+      saveProfile(nm, ex.needReg ? rg : undefined);
+      const sid = S.pendingSid; S.pendingSid = null;
+      launchQuestions(sid);
+    };
+  }
+
   // ---------- the test ----------
   async function startTest(sid, fromAuto) {
     const s = S.sessions.find((x) => x.id === sid); if (!s || phaseOf(s) !== "live") { render(); return; }
-    const code = String(s.access_code || "").trim();
-    if (code) {
-      if (fromAuto) return; // wait for user to tap Start so they can enter the class access code
-      const entered = prompt(`Enter the test code provided by ${s.school || s.exam}:`);
-      if (entered === null) return;
-      if (entered.trim().toLowerCase() !== code.toLowerCase()) { alert("Incorrect test code. Please check with your school or lecturer."); return; }
+    const ex = examMeta(s.exam), p = profile(), needCode = !!String(s.access_code || "").trim();
+    if (!p.name || p.name.length < 2 || (ex.needReg && (!p.reg || p.reg.length < 2)) || needCode) {
+      S.pendingSid = sid; S.view = "checkin"; render(); window.scrollTo(0, 0);
+      return;
     }
-    const ex = examMeta(s.exam);
+    if (fromAuto) return launchQuestions(sid);
+    return launchQuestions(sid);
+  }
+
+  async function launchQuestions(sid) {
+    const s = S.sessions.find((x) => x.id === sid); if (!s || phaseOf(s) !== "live") { S.view = "exam"; render(); return; }
+    const ex = examMeta(s.exam), p = profile();
     root().innerHTML = '<div class="loading">Loading questions\u2026</div>';
     let qs = [];
     try { qs = MOCK ? MOCK_QS : (await api("/cbt_questions?session_id=eq." + sid + "&select=id,topic,passage,image,question,a,b,c,d,answer,explanation&order=id")).items; } catch (e) {}
-    if (!qs.length) { root().innerHTML = `${crumb(s.subject, ex.color)}<div class="cb-page"><div class="cb-card"><h3>Questions not available</h3><div class="cb-muted">Could not load the questions yet. Check your internet connection and tap Try again.</div><button class="cb-btn" style="background:${ex.color}" data-start="${sid}">Try again</button></div></div>`; bindCommon(); root().querySelector("[data-start]").onclick = () => startTest(sid); return; }
+    if (!qs.length) { root().innerHTML = `${crumb(s.subject, ex.color)}<div class="cb-page"><div class="cb-card"><h3>Questions not available</h3><div class="cb-muted">Could not load the questions yet. Check your internet connection and tap Try again.</div><button class="cb-btn" style="background:${ex.color}" data-start="${sid}">Try again</button></div></div>`; bindCommon(); root().querySelector("[data-start]").onclick = () => launchQuestions(sid); return; }
     // pick n questions spread across topics (round-robin over shuffled topic buckets), then shuffle the order
     const n = Math.min(s.n_questions || 40, qs.length); const buckets = {}; shuffle(qs).forEach((q) => (buckets[q.topic || "General"] = buckets[q.topic || "General"] || []).push(q));
     const keys = shuffle(Object.keys(buckets)); const pick = []; let k = 0;
     while (pick.length < n) { const b = buckets[keys[k % keys.length]]; if (b.length) pick.push(b.pop()); k++; if (!Object.values(buckets).some((x) => x.length)) break; }
-    S.run = { sid, exam: s.exam, school: s.school ? schoolOf(s) : null, subject: s.subject, qs: shuffle(pick), ans: {}, idx: 0, startedAt: now(), endAt: sEnd(s), revAt: sRev(s), submitted: false };
+    S.run = {
+      sid,
+      exam: s.exam,
+      school: s.school ? schoolOf(s) : null,
+      subject: s.subject,
+      leaderboard: !!s.leaderboard,
+      studentName: p.name,
+      regNo: ex.needReg ? p.reg : "",
+      qs: shuffle(pick),
+      ans: {},
+      idx: 0,
+      startedAt: now(),
+      endAt: sEnd(s),
+      revAt: sRev(s),
+      submitted: false,
+    };
     LS.set("cbt:run", S.run); S.view = "test"; render(); window.scrollTo(0, 0);
   }
+
   const LET = ["A", "B", "C", "D"];
   function renderTest() {
     const r = S.run, q = r.qs[r.idx], ex = examMeta(r.exam); document.body.classList.add("cbt-test");
     const img = q.image ? `<div class="cb-fig">${/^\s*<svg/i.test(q.image) ? q.image : `<img src="${esc(q.image)}" alt="">`}</div>` : "";
     const headLbl = (r.school ? r.school + " \u00b7 " : r.exam + " \u00b7 ") + r.subject;
     root().innerHTML = `<div class="cb-test${LS.get("cbt:big", false) ? " big" : ""}" style="--cb-c:${ex.color}"><div class="cb-thead" style="background:${ex.color}"><b>${esc(headLbl)}</b><span class="timer" id="cbTm" style="color:${ex.color}">${hms(r.endAt - now())}</span><button class="cb-az" id="cbAz" title="Text size">A<sup>+</sup></button></div>
-      <div class="cb-qnum">Question ${r.idx + 1} of ${r.qs.length}</div>${q.passage ? `<div class="cb-passage">${esc(q.passage)}</div>` : ""}<p class="cb-q">${esc(q.question)}</p>${img}
+      <div class="cb-qnum">Question ${r.idx + 1} of ${r.qs.length}${r.studentName ? ` \u00b7 \ud83d\udc64 ${esc(r.studentName)}` : ""}</div>${q.passage ? `<div class="cb-passage">${esc(q.passage)}</div>` : ""}<p class="cb-q">${esc(q.question)}</p>${img}
       ${LET.map((L) => `<button class="cb-opt${r.ans[q.id] === L ? " sel" : ""}" data-pick="${L}"><i>${L}.</i><span>${esc(q[L.toLowerCase()])}</span></button>`).join("")}
       <div class="cb-nav"><button data-nav="-1" ${r.idx === 0 ? "disabled" : ""}>\u2039 Previous</button><button data-nav="1" ${r.idx === r.qs.length - 1 ? "disabled" : ""}>Next \u203a</button><button class="submit" style="background:${ex.color};border-color:${ex.color}" data-submit="1">Submit</button></div>
       <div class="cb-grid">${r.qs.map((x, i) => `<span class="${r.ans[x.id] ? "done" : ""}${i === r.idx ? " cur" : ""}" data-go="${i}">${i + 1}</span>`).join("")}</div>
@@ -374,15 +573,32 @@
   function finishRun(run, auto) {                       // score it, keep the corrections until the review window closes
     const topics = {}; let score = 0;
     run.qs.forEach((q) => { const tk = q.topic || "General"; const t = (topics[tk] = topics[tk] || [0, 0]); t[1]++; if (run.ans[q.id] === q.answer) { score++; t[0]++; } });
-    const res = { sid: run.sid, exam: run.exam, school: run.school || null, subject: run.subject, at: now(), score, total: run.qs.length, topics, used: Math.min(now(), run.endAt) - run.startedAt, auto: !!auto };
+    const res = {
+      sid: run.sid,
+      exam: run.exam,
+      school: run.school || null,
+      subject: run.subject,
+      leaderboard: !!run.leaderboard,
+      studentName: run.studentName || profile().name || "",
+      regNo: run.regNo || "",
+      at: now(),
+      score,
+      total: run.qs.length,
+      topics,
+      used: Math.max(1000, Math.min(now(), run.endAt) - run.startedAt),
+      auto: !!auto,
+      uploaded: false,
+    };
     saveResult(res); run.submitted = true; LS.set("cbt:run", run);
-    LS.set("cbt:review:" + run.sid, { sid: run.sid, exam: run.exam, school: run.school || null, subject: run.subject, qs: run.qs, ans: run.ans, revAt: run.revAt, res });
+    LS.set("cbt:review:" + run.sid, { sid: run.sid, exam: run.exam, school: run.school || null, subject: run.subject, leaderboard: !!run.leaderboard, qs: run.qs, ans: run.ans, revAt: run.revAt, res });
+    uploadScore(res);
     return res;
   }
   async function submit(auto) {
     const run = S.run; if (!run || run.submitted) return;
-    finishRun(run, auto); S.run = null; LS.del("cbt:run");
+    const res = finishRun(run, auto); S.run = null; LS.del("cbt:run");
     document.body.classList.remove("cbt-test"); waShow(true);
+    try { await uploadScore(res); } catch (e) {}
     try { if (typeof maybeInterstitial === "function") await maybeInterstitial(); } catch (e) {}   // natural break: done, waiting for the score
     openReview(run.sid);
   }
@@ -392,15 +608,18 @@
     S.review = rv; S.view = "result"; render(); window.scrollTo(0, 0);
   }
   async function renderResult() {
-    const rv = S.review, res = rv.res, ex = examMeta(rv.exam); document.body.classList.remove("cbt-test");
+    const rv = S.review, res = resultFor(rv.sid) || rv.res, ex = examMeta(rv.exam); document.body.classList.remove("cbt-test");
+    if (res && !res.uploaded) uploadScore(res);
     const tips = await tipsFor(rv.exam, rv.subject); if (S.view !== "result") return;
     const tl = Object.entries(res.topics).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]);
     const weak = tl.filter(([, v]) => v[0] / v[1] < 0.5).slice(0, 3);
     const pct = Math.round((res.score / res.total) * 100);
     const adEvery = 10, hasNative = typeof nativeFeed !== "undefined" && nativeFeed;
     const subTag = (rv.school ? rv.school + " \u00b7 " : rv.exam + " \u00b7 ") + rv.subject;
+    const candLine = res.studentName ? `<div class="cb-res-name">\ud83d\udc64 ${esc(res.studentName)}${res.regNo ? " \u00b7 " + esc(res.regNo) : ""}</div>` : "";
     root().innerHTML = `${crumb(subTag + " Result", ex.color)}<div class="cb-page">
-      <div class="cb-res" style="background:linear-gradient(135deg,${ex.dark},${ex.color})"><div class="sm">${esc(subTag)} \u00b7 ${fmtD(res.at)} ${fmtT(res.at)}${res.auto ? " \u00b7 auto-submitted" : ""}</div><div class="big">${res.score} / ${res.total}</div><div class="sm">${pct}% \u00b7 ${res.total - res.score} wrong \u00b7 Time used ${hms(res.used)}</div></div>
+      <div class="cb-res" style="background:linear-gradient(135deg,${ex.dark},${ex.color})">${candLine}<div class="sm">${esc(subTag)} \u00b7 ${fmtD(res.at)} ${fmtT(res.at)}${res.auto ? " \u00b7 auto-submitted" : ""}</div><div class="big">${res.score} / ${res.total}</div><div class="sm">${pct}% \u00b7 ${res.total - res.score} wrong \u00b7 Time used ${hms(res.used)}</div></div>
+      ${rv.leaderboard ? `<div id="cbResLb"></div>` : ""}
       <div class="cb-card"><h3>\ud83d\udcca Topic breakdown</h3><div class="cb-topics">${tl.map(([t, v]) => `<span class="${v[0] / v[1] < 0.5 ? "weak" : "ok"}">${esc(t)} ${v[0]}/${v[1]} ${v[0] / v[1] < 0.5 ? "\u26a0\ufe0f" : "\u2705"}</span>`).join("")}</div></div>
       ${weak.length ? `<div class="cb-card cb-focus"><h3>\ud83d\udca1 Focus on this before the next test</h3>${weak.map(([t, v]) => `<p><b>${esc(t)}</b> \u2014 you missed ${v[1] - v[0]} of ${v[1]}. ${esc(tips[t] || "Revise this topic from your notes/textbook and practise more questions on it.")}</p>`).join("")}</div>` : `<div class="cb-card cb-focus"><h3>\ud83c\udf89 Well done</h3><p>You scored 50% or more in every topic. Keep practising daily to stay sharp.</p></div>`}
       <div class="cb-muted" style="margin:4px 2px 10px">Review \u2014 your answer and the correct option for every question. Closes at <b>${fmtT(rv.revAt)}</b> (<span id="cbRv">${hms(rv.revAt - now())}</span>).</div>
@@ -412,6 +631,16 @@
       <div class="cb-note">Corrections disappear when the review closes. Your score and topic breakdown stay under "Your scores this week".</div>
       <button class="cb-btn" style="background:${ex.color}" data-back="1">Back to ${esc(rv.school || ex.name)}</button></div>`;
     root().querySelectorAll("[data-back]").forEach((b) => (b.onclick = () => { S.review = null; S.view = "exam"; S.exam = rv.exam; S.school = rv.school || null; render(); window.scrollTo(0, 0); }));
+    if (rv.leaderboard) {
+      const drawResLb = async () => {
+        const box = $("#cbResLb"); if (!box) return;
+        const rowsLb = await fetchLeaderboard(rv.sid);
+        const box2 = $("#cbResLb"); if (!box2) return;
+        box2.innerHTML = leaderboardHtml(rowsLb, rv.subject, res.studentName, ex.color);
+        const rf = box2.querySelector("#cbLbRef"); if (rf) rf.onclick = drawResLb;
+      };
+      drawResLb();
+    }
   }
 
   // ---------- one-second tick: countdowns, auto-start, auto-submit, review expiry ----------
@@ -425,17 +654,22 @@
       }
       if (state.tab !== "cbt") return;
       if (S.view === "test" && S.run) { const t = $("#cbTm"); if (t) t.textContent = hms(S.run.endAt - now()); return; }
+      if (S.view === "checkin" && S.pendingSid) {
+        const s = S.sessions.find((x) => x.id === S.pendingSid);
+        if (!s || phaseOf(s) !== "live") { S.pendingSid = null; S.view = "exam"; render(); return; }
+        const t = $("#cbChkTm"); if (t) t.textContent = hms(sEnd(s) - now()); return;
+      }
       if (S.view === "result" && S.review) { const t = $("#cbRv"); if (t) t.textContent = hms(S.review.revAt - now()); if (now() >= S.review.revAt) { LS.del("cbt:review:" + S.review.sid); S.review = null; S.view = "exam"; render(); } return; }
       if (S.view === "exam" && S.exam) {
         const cur = currentSession(S.exam, S.school); const cd = $("#cbCd");
         if (cur && phaseOf(cur) === "before") { if (cd) cd.textContent = hms(sStart(cur) - now()); if (sStart(cur) - now() <= 0) render(); }
-        else if (cur && phaseOf(cur) === "live" && !resultFor(cur.id)) { if (cd) cd.textContent = hms(sEnd(cur) - now()); if (!document.hidden && cur._autoStarted !== true && now() - sStart(cur) < 3000) { cur._autoStarted = true; startTest(cur.id, true); } }  // auto-start at the exact start time for people already on the page
+        else if (cur && phaseOf(cur) === "live" && !resultFor(cur.id)) { if (cd) cd.textContent = hms(sEnd(cur) - now()); if (!document.hidden && !S.editName && cur._autoStarted !== true && now() - sStart(cur) < 3000) { cur._autoStarted = true; startTest(cur.id, true); } }  // auto-start at the exact start time
         else if (cur && phaseOf(cur) === "live" && resultFor(cur.id)) { /* submitted: nothing to count */ }
         else if (cur && (phaseOf(cur) === "review" || phaseOf(cur) === "over") && cd) render();
         if (!cur && cd) render();
       }
     }, 1000);
-    setInterval(() => { if (state.tab === "cbt" && S.view !== "test") fetchAll(true).then(() => { if (S.view !== "test") render(); }); }, 5 * 60000);  // refresh the timetable every 5 min
+    setInterval(() => { if (state.tab === "cbt" && S.view !== "test" && S.view !== "checkin") fetchAll(true).then(() => { if (S.view !== "test" && S.view !== "checkin") render(); }); }, 5 * 60000);  // refresh the timetable every 5 min
   }
 
   // ---------- "starts in 10 minutes" reminders, scheduled on the phone for the coming week ----------
@@ -487,15 +721,13 @@
   function mock() {
     const t0 = now() - 30000;
     S.sessions = [
-      { id: 1, exam: "JAMB", school: null, subject: "Mathematics", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8 },
-      { id: 2, exam: "WAEC", school: null, subject: "English Language", starts_at: new Date(t0).toISOString(), duration_min: 35, review_min: 30, n_questions: 8 },
-      { id: 3, exam: "NECO", school: null, subject: "Biology", starts_at: new Date(t0).toISOString(), duration_min: 35, review_min: 30, n_questions: 8 },
-      { id: 4, exam: "POST_UTME", school: "University of Ibadan (UI)", subject: "UI Post-UTME General Screening", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8 },
-      { id: 5, exam: "POST_UTME", school: "University of Lagos (UNILAG)", subject: "UNILAG Post-UTME Practice", starts_at: new Date(t0 + 3600000).toISOString(), duration_min: 30, review_min: 30, n_questions: 40 },
-      { id: 6, exam: "UNIV", school: "University of Ibadan (UI)", subject: "GES 101 \u2014 Use of English", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8 },
-      { id: 7, exam: "UNIV", school: "Obafemi Awolowo University (OAU)", subject: "MTH 101 \u2014 Elementary Mathematics I", starts_at: new Date(t0 + 5400000).toISOString(), duration_min: 40, review_min: 30, n_questions: 40 },
-      { id: 8, exam: "SCHOOL", school: "International School Ibadan (ISI)", subject: "SS3 Mathematics Continuous Assessment", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8 },
-      { id: 9, exam: "SCHOOL", school: "King's College, Lagos", subject: "SS2 Economics Mid-Term Test", starts_at: new Date(t0 + 7200000).toISOString(), duration_min: 35, review_min: 30, n_questions: 30 },
+      { id: 1, exam: "JAMB", school: null, subject: "Mathematics", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8, leaderboard: true },
+      { id: 2, exam: "WAEC", school: null, subject: "English Language", starts_at: new Date(t0).toISOString(), duration_min: 35, review_min: 30, n_questions: 8, leaderboard: true },
+      { id: 3, exam: "NECO", school: null, subject: "Biology", starts_at: new Date(t0).toISOString(), duration_min: 35, review_min: 30, n_questions: 8, leaderboard: false },
+      { id: 4, exam: "POST_UTME", school: "University of Ibadan (UI)", subject: "UI Post-UTME General Screening", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8, leaderboard: true },
+      { id: 5, exam: "POST_UTME", school: "University of Lagos (UNILAG)", subject: "UNILAG Post-UTME Practice", starts_at: new Date(t0 + 3600000).toISOString(), duration_min: 30, review_min: 30, n_questions: 40, leaderboard: false },
+      { id: 6, exam: "UNIV", school: "University of Ibadan (UI)", subject: "GES 101 \u2014 Use of English", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8, leaderboard: false },
+      { id: 7, exam: "SCHOOL", school: "International School Ibadan (ISI)", subject: "SS3 Mathematics Continuous Assessment", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8, leaderboard: false },
     ];
     S.notices = [
       { exam: null, school: null, body: "Free CBT practice runs daily across JAMB, WAEC, NECO, Post-UTME, University CBT and School CBT." },
