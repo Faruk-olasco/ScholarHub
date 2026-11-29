@@ -1,0 +1,1091 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ScholarHub – Scholarships, School News, Graduate Jobs &amp; Free CBT (Android, iPhone &amp; Web)</title>
+<meta name="description" content="ScholarHub brings fully funded scholarships worldwide, Nigerian school news (JAMB, WAEC, NECO, universities), tech updates, graduate &amp; NYSC jobs, and scheduled CBT practice with live leaderboards — free on Google Play and directly in your browser for iPhone, iPad &amp; PC.">
+<meta name="keywords" content="ScholarHub, scholarship app Nigeria, ScholarHub web app, ScholarHub iPhone, fully funded scholarships 2026, fully funded scholarships 2027, study abroad scholarships, JAMB CBT practice online, WAEC CBT practice, NECO CBT, Post-UTME practice, University CBT test platform, school news Nigeria, graduate trainee jobs Nigeria, NYSC jobs">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#0b1a3a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ScholarHub">
+<link rel="canonical" href="https://scholarhub.smartaiintel.com/">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ScholarHub">
+<meta property="og:title" content="ScholarHub – Scholarships, School News, Jobs &amp; Live CBT (Android &amp; Web App)">
+<meta property="og:description" content="Fully funded scholarships worldwide, Nigerian university news, graduate jobs, and scheduled JAMB/WAEC/NECO/Post-UTME/School CBT tests — free on Google Play or use directly in your browser on iPhone &amp; PC.">
+<meta property="og:url" content="https://scholarhub.smartaiintel.com/">
+<meta property="og:image" content="https://scholarhub.smartaiintel.com/og-card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ScholarHub – Scholarships, School News, Jobs &amp; Live CBT (Android &amp; Web)">
+<meta name="twitter:description" content="Fully funded scholarships worldwide, Nigerian school news, graduate jobs &amp; scheduled CBT practice — on Google Play and Web for iPhone &amp; PC.">
+<meta name="twitter:image" content="https://scholarhub.smartaiintel.com/og-card.jpg">
+
+<meta name="google-site-verification" content="WT8YmF4WwPmjTjPlHBx-SihIkvddWsRWHtgr7Q24iXI" />
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebApplication",
+      "name": "ScholarHub",
+      "operatingSystem": "Android, iOS, Windows, macOS, Web",
+      "applicationCategory": "EducationalApplication",
+      "description": "Free platform providing twice-daily fully funded scholarships worldwide, Nigerian university and exam board news, tech updates, entry-level & NYSC jobs, and scheduled CBT practice across JAMB, WAEC, NECO, Post-UTME, Universities and Secondary Schools.",
+      "url": "https://scholarhub.smartaiintel.com/",
+      "installUrl": "https://play.google.com/store/apps/details?id=com.scholarhub.app",
+      "image": "https://scholarhub.smartaiintel.com/og-card.jpg",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "author": { "@type": "Person", "name": "Faruk Olasco" },
+      "inLanguage": "en"
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Can I use ScholarHub on iPhone, iPad, or a laptop without downloading from Google Play?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. Every feature of ScholarHub — Scholarships, School News, Tech Updates, Jobs, Saved bookmarks, My Plan, and Live CBT Practice with Top 10 Leaderboards — works directly in your browser on scholarhub.smartaiintel.com and can be added to your iPhone or PC Home Screen." }
+        },
+        {
+          "@type": "Question",
+          "name": "Is ScholarHub completely free to use?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. Both the Android app on Google Play and the ScholarHub Web App are 100% free with no account creation or subscription fees." }
+        },
+        {
+          "@type": "Question",
+          "name": "Which exams are covered in ScholarHub Free CBT Practice?",
+          "acceptedAnswer": { "@type": "Answer", "text": "ScholarHub hosts scheduled hall-style CBT tests across JAMB (UTME), WAEC (SSCE), NECO (SSCE), Post-UTME institutional screenings, University CBT courses, and Secondary School assessments across Science, Commercial, and Arts subjects." }
+        },
+        {
+          "@type": "Question",
+          "name": "Can universities or secondary schools host their own CBT tests on ScholarHub?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. Lecturers, HODs, principals, and teachers can host timed assessments separated cleanly under their institution's name inside the University CBT Test or School CBT Test sections — accessible to students on both Android and iPhone/PC web browsers." }
+        }
+      ]
+    }
+  ]
+}
+</script>
+
+<style>
+:root{
+  --navy:#0b1a3a;
+  --navy-2:#0f2552;
+  --sky:#0284c7;
+  --sky-light:#38bdf8;
+  --green:#166534;
+  --amber:#b45309;
+  --ink:#0f172a;
+  --slate:#334155;
+  --muted:#64748b;
+  --line:#e2e8f0;
+  --bg:#f8fafc;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:inherit}
+.container{max-width:1160px;margin:0 auto;padding:0 20px}
+
+/* Sticky Top Nav */
+.nav{
+  position:sticky;top:0;z-index:50;
+  background:rgba(11,26,58,.93);
+  backdrop-filter:blur(12px);
+  border-bottom:1px solid rgba(148,163,184,.16);
+  color:#fff;
+}
+.nav-in{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  height:66px;
+}
+.brand{
+  display:flex;align-items:center;gap:11px;
+  text-decoration:none;font-weight:800;font-size:21px;letter-spacing:-.3px;
+}
+.brand-mark{
+  width:38px;height:38px;border-radius:10px;
+  background:linear-gradient(135deg,#0f295c,#0284c7);
+  border:1px solid rgba(56,189,248,.45);
+  display:flex;align-items:center;justify-content:center;
+  flex-shrink:0;
+}
+.brand span{color:var(--sky-light)}
+.nav-links{display:flex;align-items:center;gap:22px;font-size:14.5px;font-weight:600;color:#cbd5e1}
+.nav-links a{text-decoration:none;transition:color .15s}
+.nav-links a:hover{color:#fff}
+.nav-actions{display:flex;align-items:center;gap:8px}
+.nav-web{
+  display:inline-flex;align-items:center;gap:6px;
+  background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.4);
+  color:#e0f2fe;text-decoration:none;font-weight:750;font-size:13.5px;
+  padding:8px 14px;border-radius:10px;white-space:nowrap;
+}
+.nav-web:hover{background:rgba(56,189,248,.26)}
+.nav-cta{
+  display:inline-flex;align-items:center;gap:7px;
+  background:var(--sky);color:#fff;text-decoration:none;
+  font-weight:750;font-size:13.5px;padding:9px 15px;border-radius:10px;
+  transition:transform .15s,background .15s;white-space:nowrap;
+}
+.nav-cta:hover{background:#0369a1;transform:translateY(-1px)}
+@media(max-width:920px){.nav-links{display:none}}
+@media(max-width:520px){.nav-web span{display:none}}
+
+/* Shared Item Banner (Deep link from App) */
+#sharedWrap{display:none;background:#0f2552;border-bottom:1px solid rgba(56,189,248,.3);padding:18px 0}
+.shared-card{
+  background:#fff;border-radius:16px;padding:20px 22px;
+  border:2px solid var(--sky-light);
+  box-shadow:0 12px 30px rgba(2,8,23,.28);
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;
+}
+.shared-badge{
+  display:inline-block;background:#e0f2fe;color:#0369a1;
+  font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;
+  padding:4px 10px;border-radius:999px;margin-bottom:6px;
+}
+.shared-card h2{margin:0 0 6px;font-size:20px;color:var(--ink);line-height:1.35}
+.shared-meta{font-size:13.5px;font-weight:700;color:var(--green);margin-bottom:6px}
+.shared-card p{margin:0;font-size:14.5px;color:var(--slate);max-width:680px}
+.shared-actions{display:flex;flex-wrap:wrap;gap:10px}
+
+/* Hero */
+.hero{
+  background:
+    radial-gradient(720px 420px at 85% 22%,rgba(2,132,199,.28),transparent 70%),
+    radial-gradient(540px 340px at 12% 85%,rgba(22,101,52,.24),transparent 70%),
+    linear-gradient(180deg,#08142e 0%,#0b1a3a 65%,#0f234d 100%);
+  color:#fff;
+  padding:52px 0 62px;
+  overflow:hidden;
+}
+.hero-grid{
+  display:grid;grid-template-columns:1.14fr .86fr;gap:42px;align-items:center;
+}
+@media(max-width:940px){.hero-grid{grid-template-columns:1fr;gap:34px}}
+.pulse-pill{
+  display:inline-flex;align-items:center;gap:8px;
+  background:rgba(14,165,233,.14);
+  border:1px solid rgba(56,189,248,.35);
+  color:#e0f2fe;border-radius:999px;
+  padding:6px 14px;font-size:13px;font-weight:700;letter-spacing:.2px;
+}
+.pulse-dot{
+  width:8px;height:8px;border-radius:50%;background:#4ade80;
+  box-shadow:0 0 0 4px rgba(74,222,128,.22);
+}
+.hero h1{
+  font-size:clamp(31px,4.4vw,49px);
+  line-height:1.12;letter-spacing:-.9px;
+  margin:16px 0 15px;font-weight:850;
+}
+.hero h1 em{font-style:normal;color:var(--sky-light)}
+.hero-lead{
+  font-size:17px;line-height:1.62;color:#cbd5e1;
+  margin:0 0 24px;max-width:600px;
+}
+.cta-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn-play{
+  display:inline-flex;align-items:center;gap:12px;
+  background:var(--sky);color:#fff;text-decoration:none;
+  padding:14px 22px;border-radius:14px;font-weight:800;font-size:15.5px;
+  box-shadow:0 10px 24px rgba(2,132,199,.38);
+  transition:transform .15s,background .15s;border:0;cursor:pointer;font-family:inherit;
+}
+.btn-play:hover{background:#0369a1;transform:translateY(-2px)}
+.btn-play.green{background:#16a34a;box-shadow:0 10px 24px rgba(22,163,74,.34)}
+.btn-play.green:hover{background:#15803d}
+.btn-play small{display:block;font-size:11px;font-weight:650;opacity:.9;letter-spacing:.4px;text-transform:uppercase;line-height:1;text-align:left}
+.btn-sec{
+  display:inline-flex;align-items:center;gap:9px;
+  background:rgba(255,255,255,.08);color:#fff;text-decoration:none;
+  border:1px solid rgba(255,255,255,.22);
+  padding:13px 18px;border-radius:14px;font-weight:700;font-size:14.5px;
+  transition:background .15s,transform .15s;
+}
+.btn-sec:hover{background:rgba(255,255,255,.15);transform:translateY(-1px)}
+.hero-trust{
+  display:flex;flex-wrap:wrap;gap:16px;margin-top:22px;
+  font-size:13.5px;color:#94a3b8;font-weight:600;
+}
+.hero-trust span{display:inline-flex;align-items:center;gap:6px}
+.hero-trust b{color:#e2e8f0}
+
+/* Interactive Phone Mockup */
+.phone-wrap{display:flex;justify-content:center}
+.phone{
+  width:100%;max-width:364px;
+  background:#0a1224;
+  border:8px solid #1e293b;
+  border-radius:36px;
+  box-shadow:0 26px 60px rgba(2,6,23,.55),0 0 0 1px rgba(148,163,184,.22);
+  overflow:hidden;color:var(--ink);
+}
+.ph-status{
+  background:#0b1a3a;color:#94a3b8;font-size:11.5px;font-weight:700;
+  padding:8px 18px 4px;display:flex;justify-content:space-between;
+}
+.ph-top{background:#0b1a3a;color:#fff;padding:8px 14px 12px}
+.ph-brand{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.ph-brand b{font-size:17px;letter-spacing:-.2px}.ph-brand b span{color:var(--sky-light)}
+.ph-live{font-size:11px;font-weight:800;color:#4ade80;background:rgba(74,222,128,.14);padding:3px 8px;border-radius:999px}
+.ph-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ph-tab{
+  border:0;border-radius:9px;padding:7px 6px;font-size:11.5px;font-weight:750;
+  cursor:pointer;font-family:inherit;color:#cbd5e1;background:rgba(255,255,255,.08);
+  transition:all .15s;
+}
+.ph-tab.on{background:var(--sky);color:#fff}
+.ph-tab.cbt.on{background:#15803d}
+.ph-body{background:#f1f5f9;padding:12px;min-height:312px}
+.ph-card{
+  background:#fff;border:1px solid #e2e8f0;border-radius:12px;
+  padding:11px 12px;margin-bottom:9px;box-shadow:0 1px 2px rgba(15,23,42,.05);
+}
+.ph-card h4{margin:0 0 4px;font-size:13.5px;line-height:1.35;color:var(--ink)}
+.ph-meta{font-size:11.5px;font-weight:700;color:#047857;margin-bottom:5px}
+.ph-tags{display:flex;flex-wrap:wrap;gap:5px}
+.ph-tags i{
+  font-style:normal;font-size:10.5px;font-weight:700;
+  padding:2px 7px;border-radius:999px;background:#e0f2fe;color:#0369a1;
+}
+.ph-tags i.g{background:#dcfce7;color:#166534}
+.ph-lb-row{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:7px 9px;border-radius:9px;background:#f8fafc;border:1px solid #e2e8f0;
+  margin-bottom:6px;font-size:12.5px;font-weight:700;color:var(--ink);
+}
+.ph-lb-row.top{background:#f0fdf4;border-color:#86efac}
+.ph-foot{
+  background:#fff;border-top:1px solid #e2e8f0;padding:9px 12px;
+  text-align:center;font-size:12px;font-weight:750;color:var(--sky);
+}
+.ph-foot a{text-decoration:none}
+
+/* Stats Strip */
+.stats-bar{background:#fff;border-bottom:1px solid var(--line);padding:20px 0}
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;text-align:center}
+@media(max-width:720px){.stats-grid{grid-template-columns:repeat(2,1fr)}}
+.stat b{display:block;font-size:25px;font-weight:850;color:var(--navy);letter-spacing:-.5px}
+.stat span{font-size:13.5px;color:var(--muted);font-weight:600}
+
+/* Generic Section */
+.sec{padding:64px 0}
+.sec.alt{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.sec-hd{max-width:720px;margin:0 auto 28px;text-align:center}
+.eyebrow{
+  display:inline-block;font-size:12px;font-weight:800;letter-spacing:.8px;
+  text-transform:uppercase;color:var(--sky);background:#e0f2fe;
+  padding:4px 12px;border-radius:999px;margin-bottom:10px;
+}
+.eyebrow.green{color:var(--green);background:#dcfce7}
+.eyebrow.amber{color:var(--amber);background:#fef3c7}
+.sec-hd h2{margin:0 0 10px;font-size:clamp(26px,3.2vw,36px);letter-spacing:-.6px;line-height:1.18}
+.sec-hd p{margin:0;color:var(--slate);font-size:16px}
+
+/* ========== FULL INTERACTIVE WEB APP SECTION (#web-app) ========== */
+.webapp-sec{
+  padding:56px 0 64px;
+  background:linear-gradient(180deg,#f1f5f9 0%,#e2e8f0 100%);
+  border-bottom:1px solid #cbd5e1;
+}
+.webapp-shell{
+  background:#fff;
+  border:2px solid #cbd5e1;
+  border-radius:22px;
+  overflow:hidden;
+  box-shadow:0 24px 60px rgba(15,23,42,.14);
+}
+.webapp-bar{
+  background:#0b1a3a;
+  color:#fff;
+  padding:12px 16px;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  border-bottom:1px solid rgba(148,163,184,.22);
+}
+.webapp-pills{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  align-items:center;
+}
+.wpill{
+  border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.08);
+  color:#e2e8f0;
+  border-radius:999px;
+  padding:6px 13px;
+  font-size:13px;
+  font-weight:750;
+  font-family:inherit;
+  cursor:pointer;
+  transition:all .15s;
+}
+.wpill:hover{background:rgba(255,255,255,.18);color:#fff}
+.wpill.on{background:var(--sky);border-color:var(--sky);color:#fff}
+.wpill.cbt-pill.on{background:#16a34a;border-color:#16a34a}
+.webapp-tools{
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.wtool{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  background:rgba(56,189,248,.16);
+  border:1px solid rgba(56,189,248,.4);
+  color:#e0f2fe;
+  border-radius:9px;
+  padding:6px 12px;
+  font-size:12.5px;
+  font-weight:750;
+  font-family:inherit;
+  cursor:pointer;
+  text-decoration:none;
+  white-space:nowrap;
+}
+.wtool:hover{background:rgba(56,189,248,.28);color:#fff}
+.webapp-frame-wrap{
+  width:100%;
+  height:780px;
+  background:#f8fafc;
+  position:relative;
+}
+@media(max-width:760px){
+  .webapp-frame-wrap{height:82vh;min-height:580px}
+}
+#webAppFrame{
+  width:100%;
+  height:100%;
+  border:0;
+  display:block;
+  background:#f8fafc;
+}
+/* Fullscreen overlay mode for Web App (ideal during timed CBT tests!) */
+body.webapp-fs{overflow:hidden}
+body.webapp-fs .webapp-shell{
+  position:fixed;
+  inset:0;
+  z-index:9999;
+  border-radius:0;
+  border:0;
+  display:flex;
+  flex-direction:column;
+}
+body.webapp-fs .webapp-frame-wrap{
+  flex:1;
+  height:auto;
+}
+.ios-tip{
+  margin-top:16px;
+  background:#fff;
+  border:1px solid #cbd5e1;
+  border-radius:14px;
+  padding:13px 18px;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  font-size:13.8px;
+  color:var(--slate);
+}
+.ios-tip b{color:var(--navy)}
+.android-gate{
+  height:100%;
+  min-height:480px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  padding:32px 22px;
+  background:linear-gradient(180deg,#f8fafc 0%,#e0f2fe 100%);
+  cursor:pointer;
+}
+.android-gate-cards{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,240px));
+  gap:10px;
+  margin:18px 0 22px;
+  width:100%;
+  justify-content:center;
+}
+@media(max-width:520px){.android-gate-cards{grid-template-columns:1fr}}
+.ag-item{
+  background:#fff;
+  border:1px solid #cbd5e1;
+  border-radius:12px;
+  padding:12px 14px;
+  font-size:13.5px;
+  font-weight:750;
+  color:var(--ink);
+  box-shadow:0 2px 6px rgba(15,23,42,.05);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+.ag-item span{color:var(--sky);font-weight:800}
+
+/* Pillars Bento Grid */
+.bento{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+@media(max-width:880px){.bento{grid-template-columns:1fr}}
+.bcard{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:24px}
+.bcard.wide{grid-column:span 2;background:linear-gradient(135deg,#f0fdf4,#ecfeff);border-color:#bbf7d0}
+@media(max-width:880px){.bcard.wide{grid-column:span 1}}
+.bic{
+  width:46px;height:46px;border-radius:12px;background:#fff;
+  border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
+  font-size:23px;margin-bottom:14px;box-shadow:0 2px 5px rgba(15,23,42,.05);
+}
+.bcard h3{margin:0 0 8px;font-size:19px;letter-spacing:-.2px}
+.bcard p{margin:0;color:var(--slate);font-size:14.8px}
+.exam-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.exam-pills span{
+  font-size:12.5px;font-weight:800;padding:5px 11px;border-radius:999px;
+  background:#fff;border:1px solid #bbf7d0;color:#166534;
+}
+
+/* CBT & Leaderboard Showcase */
+.cbt-split{display:grid;grid-template-columns:1.05fr .95fr;gap:34px;align-items:center}
+@media(max-width:880px){.cbt-split{grid-template-columns:1fr}}
+.check-list{list-style:none;padding:0;margin:20px 0 26px}
+.check-list li{
+  display:flex;align-items:flex-start;gap:12px;margin-bottom:14px;
+  font-size:15.5px;color:var(--slate);
+}
+.check-list li i{
+  font-style:normal;width:24px;height:24px;border-radius:50%;
+  background:#dcfce7;color:#166534;font-weight:900;font-size:13px;
+  display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px;
+}
+.cbt-cats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:520px){.cbt-cats{grid-template-columns:1fr}}
+.ccat{
+  background:#fff;border:1px solid var(--line);border-radius:14px;padding:15px;
+  display:flex;align-items:flex-start;gap:12px;box-shadow:0 2px 6px rgba(15,23,42,.04);
+  cursor:pointer;transition:transform .15s,border-color .15s;text-align:left;font-family:inherit;width:100%;
+}
+.ccat:hover{transform:translateY(-2px);border-color:#94a3b8}
+.ccat-ic{
+  width:40px;height:40px;border-radius:11px;color:#fff;font-weight:900;font-size:17px;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.ccat b{display:block;font-size:15px;margin-bottom:2px;color:var(--ink)}
+.ccat span{font-size:12.8px;color:var(--muted);line-height:1.4;display:block}
+
+/* For Universities & Schools Institutional Banner */
+.inst-box{
+  background:linear-gradient(135deg,#0b1a3a 0%,#132d5e 60%,#0f3b4c 100%);
+  color:#fff;border-radius:24px;padding:42px 38px;
+  box-shadow:0 20px 45px rgba(11,26,58,.2);
+}
+@media(max-width:640px){.inst-box{padding:28px 22px}}
+.inst-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:32px;align-items:center}
+@media(max-width:880px){.inst-grid{grid-template-columns:1fr}}
+.inst-box h2{margin:10px 0 12px;font-size:clamp(24px,3vw,34px);line-height:1.2;letter-spacing:-.5px}
+.inst-box p{margin:0 0 22px;color:#cbd5e1;font-size:16px}
+.inst-steps{display:grid;gap:12px}
+.istep{
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
+  border-radius:14px;padding:14px 16px;
+}
+.istep b{display:block;font-size:15px;color:#fff;margin-bottom:3px}
+.istep span{font-size:13.5px;color:#cbd5e1;line-height:1.45;display:block}
+.btn-wa{
+  display:inline-flex;align-items:center;gap:9px;
+  background:#16a34a;color:#fff;text-decoration:none;
+  padding:13px 22px;border-radius:12px;font-weight:800;font-size:15px;
+  transition:background .15s,transform .15s;
+}
+.btn-wa:hover{background:#15803d;transform:translateY(-1px)}
+
+/* FAQ Accordion */
+.faq-wrap{max-width:780px;margin:0 auto}
+details.faq-item{
+  background:#fff;border:1px solid var(--line);border-radius:14px;
+  margin-bottom:10px;padding:0 18px;transition:border-color .15s;
+}
+details.faq-item[open]{border-color:#94a3b8}
+details.faq-item summary{
+  list-style:none;cursor:pointer;padding:17px 0;
+  font-weight:750;font-size:16px;color:var(--ink);
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+details.faq-item summary::-webkit-details-marker{display:none}
+details.faq-item summary::after{
+  content:"+";font-size:22px;font-weight:600;color:var(--sky);line-height:1;
+}
+details.faq-item[open] summary::after{content:"−"}
+details.faq-item p{margin:0 0 17px;color:var(--slate);font-size:15px;line-height:1.6}
+
+/* Bottom CTA & Footer */
+.final-cta{
+  text-align:center;background:linear-gradient(180deg,#f8fafc,#eef6ff);
+  padding:60px 20px;border-top:1px solid var(--line);
+}
+.final-cta h2{margin:0 0 10px;font-size:clamp(25px,3vw,34px);letter-spacing:-.5px}
+.final-cta p{margin:0 auto 24px;max-width:580px;color:var(--slate);font-size:16px}
+footer{
+  background:#08142e;color:#94a3b8;padding:38px 0 44px;font-size:13.5px;
+}
+.foot-in{
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:24px;
+  padding-bottom:24px;border-bottom:1px solid rgba(148,163,184,.15);
+}
+.foot-links{display:flex;flex-wrap:wrap;gap:20px;font-weight:600}
+.foot-links a{color:#cbd5e1;text-decoration:none}
+.foot-links a:hover{color:#fff}
+.disclaimer-bar{margin-top:20px;font-size:12.5px;color:#64748b;line-height:1.55}
+</style>
+</head>
+<body>
+
+<!-- Top Navigation -->
+<nav class="nav">
+  <div class="container nav-in">
+    <a href="#" class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3L2 8l10 5 10-5-10-5z" fill="#fff"/><path d="M6 10.5V15c0 2.2 2.7 4 6 4s6-1.8 6-4v-4.5l-6 3-6-3z" fill="#38bdf8"/><path d="M20 9.5V15" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/></svg>
+      </div>
+      <div>Scholar<span>Hub</span></div>
+    </a>
+    <div class="nav-links">
+      <a href="#web-app">Use Web App</a>
+      <a href="#features">Features</a>
+      <a href="#cbt">Free CBT &amp; Leaderboard</a>
+      <a href="#for-schools">For Universities &amp; Schools</a>
+      <a href="#faq">FAQ</a>
+    </div>
+    <div class="nav-actions">
+      <a class="nav-web" href="#web-app">🌐 <span>Open Web App</span></a>
+      <a class="nav-cta" href="https://play.google.com/store/apps/details?id=com.scholarhub.app" rel="noopener">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M3.6 2.4c-.4.4-.6 1-.6 1.8v15.6c0 .8.2 1.4.6 1.8l.1.1L13 12.4v-.2L3.7 2.3l-.1.1zm12.5 13.1l-3.1-3.1v-.2l3.1-3.1.1.1 3.7 2.1c1.1.6 1.1 1.6 0 2.2l-3.7 2.1-.1-.1zM16.2 15.4L13 12.2 3.6 21.6c.4.4 1.1.5 1.9 0l10.7-6.2zm0-6.8L5.5 2.4c-.8-.5-1.5-.4-1.9 0L13 11.8l3.2-3.2z"/></svg>
+        <span>Google Play</span>
+      </a>
+    </div>
+  </div>
+</nav>
+
+<!-- Shared Deep-Link Spotlight (Visible when ?s= or ?n= is opened from WhatsApp/Share) -->
+<div id="sharedWrap">
+  <div class="container">
+    <div class="shared-card" id="sharedCard"></div>
+  </div>
+</div>
+
+<!-- Hero -->
+<header class="hero">
+  <div class="container hero-grid">
+    <div>
+      <div class="pulse-pill"><span class="pulse-dot"></span> Android App + Full Browser Web App for iPhone &amp; PC</div>
+      <h1>Scholarships, School News, Jobs &amp; <em>Live CBT Practice</em> — Anywhere.</h1>
+      <p class="hero-lead" id="heroTag">Discover verified fully funded scholarships worldwide, Nigerian university &amp; exam board updates, graduate &amp; NYSC jobs, and scheduled hall-style CBT exams with live Top 10 Leaderboards — on Google Play or right here in your browser.</p>
+      <div class="cta-row">
+        <a class="btn-play" id="store" href="https://play.google.com/store/apps/details?id=com.scholarhub.app" rel="noopener">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M3.6 2.4c-.4.4-.6 1-.6 1.8v15.6c0 .8.2 1.4.6 1.8l.1.1L13 12.4v-.2L3.7 2.3l-.1.1zm12.5 13.1l-3.1-3.1v-.2l3.1-3.1.1.1 3.7 2.1c1.1.6 1.1 1.6 0 2.2l-3.7 2.1-.1-.1zM16.2 15.4L13 12.2 3.6 21.6c.4.4 1.1.5 1.9 0l10.7-6.2zm0-6.8L5.5 2.4c-.8-.5-1.5-.4-1.9 0L13 11.8l3.2-3.2z"/></svg>
+          <div><small>Android Users</small>Get it Free on Google Play</div>
+        </a>
+        <a class="btn-play green" href="#web-app" id="heroWebBtn">
+          <span style="font-size:22px;line-height:1">🌐</span>
+          <div><small>iPhone · iPad · Laptop · Web</small>Use Full Web App Below ↓</div>
+        </a>
+        <a class="btn-sec" id="openApp" href="#" style="display:none">Open in Installed App ↗</a>
+        <a class="btn-sec wa-link" href="https://chat.whatsapp.com/DhVUXvIO8GZBoWsCw4IR0t" target="_blank" rel="noopener">WhatsApp Community</a>
+      </div>
+      <div class="hero-trust">
+        <span>✓ <b>100% Free</b> · No sign-up</span>
+        <span>✓ <b>Works on iPhone</b>, PC &amp; Android</span>
+        <span>✓ <b>Live Top 10</b> CBT Leaderboards</span>
+        <span>✓ <b>Official</b> source links</span>
+      </div>
+    </div>
+
+    <!-- Interactive App Preview Mockup -->
+    <div class="phone-wrap">
+      <div class="phone" aria-label="Interactive ScholarHub App Preview">
+        <div class="ph-status"><span>9:41</span><span>ScholarHub v1.5.5 · 100%</span></div>
+        <div class="ph-top">
+          <div class="ph-brand">
+            <b>🎓 Scholar<span>Hub</span></b>
+            <span class="ph-live">● LIVE</span>
+          </div>
+          <div class="ph-tabs">
+            <button type="button" class="ph-tab on" data-phtab="sch">🎓 Scholarships</button>
+            <button type="button" class="ph-tab cbt" data-phtab="cbt">📝 CBT Hall</button>
+            <button type="button" class="ph-tab cbt" data-phtab="lb">🏆 Top 10</button>
+          </div>
+        </div>
+        <div class="ph-body" id="phBody"></div>
+        <div class="ph-foot"><a href="#web-app">Use all features live below ↓ or install on Google Play →</a></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- Stats Strip -->
+<div class="stats-bar">
+  <div class="container stats-grid">
+    <div class="stat"><b id="stSch">900+</b><span>Active Scholarships &amp; Fellowships</span></div>
+    <div class="stat"><b>2× Daily</b><span>Automated Official Source Scans</span></div>
+    <div class="stat"><b>6 CBT Portals</b><span>JAMB · WAEC · NECO · Post-UTME · Schools</span></div>
+    <div class="stat"><b>All Devices</b><span>Android App + Full iPhone &amp; PC Web App</span></div>
+  </div>
+</div>
+
+<!-- ========== FULL FUNCTIONAL WEB APP SECTION (100% OF APP FEATURES) ========== -->
+<section class="webapp-sec" id="web-app">
+  <div class="container">
+    <div class="sec-hd">
+      <span class="eyebrow">Full Interactive Web Application</span>
+      <h2>Use Every ScholarHub Feature Right Here in Your Browser</h2>
+      <p>On an iPhone, iPad, laptop, or unable to download from Google Play? Search scholarships, filter by country, read campus news &amp; jobs, save bookmarks, build your study plan, and sit for live scheduled CBT exams &amp; leaderboards directly below.</p>
+    </div>
+
+    <div class="webapp-shell" id="webAppShell">
+      <div class="webapp-bar">
+        <div class="webapp-pills" role="tablist" aria-label="ScholarHub Sections">
+          <button type="button" class="wpill on" data-wtab="all">🎓 Scholarships</button>
+          <button type="button" class="wpill" data-wtab="soon">⏰ Closing Soon</button>
+          <button type="button" class="wpill" data-wtab="news">🏫 School News</button>
+          <button type="button" class="wpill" data-wtab="tech">💻 Tech Updates</button>
+          <button type="button" class="wpill" data-wtab="jobs">💼 Jobs</button>
+          <button type="button" class="wpill cbt-pill" data-wtab="cbt">📝 Free CBT Practice</button>
+          <button type="button" class="wpill" data-wtab="saved">★ Saved</button>
+          <button type="button" class="wpill" data-wtab="plan">📝 My Plan</button>
+        </div>
+        <div class="webapp-tools">
+          <button type="button" class="wtool" id="fsBtn" title="Expand Web App to Full Screen">⤢ Fullscreen</button>
+          <a class="wtool" id="standaloneLink" href="app/index.html" target="_blank" rel="noopener" title="Open standalone full-page Web App">↗ Full Page</a>
+        </div>
+      </div>
+
+      <div class="webapp-frame-wrap">
+        <iframe id="webAppFrame" src="app/index.html" title="ScholarHub Full Interactive Web Application" allow="clipboard-write; web-share" loading="eager"></iframe>
+      </div>
+    </div>
+
+    <div class="ios-tip">
+      <div>
+        📱 <b>Using an iPhone, iPad, or Laptop?</b> Open <a href="app/index.html" style="color:#0284c7;font-weight:750">Full Page Web App (/app/)</a> in Safari or Chrome, then tap <b>Share → Add to Home Screen</b> to keep ScholarHub right on your home screen like a native app!
+      </div>
+      <a class="nav-cta" href="app/index.html">Launch Full-Screen Web App →</a>
+    </div>
+  </div>
+</section>
+
+<!-- 5 Core Pillars Inside ScholarHub -->
+<section class="sec alt" id="features">
+  <div class="container">
+    <div class="sec-hd">
+      <span class="eyebrow">5 Complete Pillars · Mobile &amp; Web</span>
+      <h2>Everything Ambitious Students Need to Succeed</h2>
+      <p>Identical real-time database across both the Google Play Android app and the Web App — replacing dozens of noisy websites and WhatsApp rumors with verified updates.</p>
+    </div>
+
+    <div class="bento">
+      <div class="bcard wide">
+        <div class="bic">🎓</div>
+        <h3>Fully Funded Scholarships, Fellowships &amp; Grants Worldwide</h3>
+        <p>Undergraduate, Master's, PhD, postdoctoral fellowships, summer schools, and Nigerian bursaries (PTDF, NNPC/Total, MTN, Commonwealth, Chevening, DAAD, Gates Cambridge &amp; university awards). Filter by region, study level, funding type, and closing date — every listing links straight to the official provider.</p>
+        <div class="exam-pills">
+          <span>🏛 Official University &amp; Embassy Sources</span>
+          <span>🔔 14-Day Deadline Reminders</span>
+          <span>★ Saved Bookmarks &amp; Study Plan</span>
+        </div>
+      </div>
+
+      <div class="bcard">
+        <div class="bic">🏫</div>
+        <h3>School News Update</h3>
+        <p>Verified Nigerian university, polytechnic, college, JAMB, WAEC, NECO, and NUC announcements: admission lists, Post-UTME cut-off marks, academic calendars, and campus notices.</p>
+      </div>
+
+      <div class="bcard">
+        <div class="bic">💼</div>
+        <h3>Graduate Jobs, Internships &amp; NYSC</h3>
+        <p>Entry-level graduate trainee programmes, student internships, NYSC placements, NGO roles, academic research positions, and remote international openings with direct employer links.</p>
+      </div>
+
+      <div class="bcard">
+        <div class="bic">💻</div>
+        <h3>Daily Tech Updates</h3>
+        <p>Stay ahead with curated AI breakthroughs, software engineering news, African startup funding, digital skills programmes, and global tech policy updates.</p>
+      </div>
+
+      <div class="bcard">
+        <div class="bic">📲</div>
+        <h3>Visual Share Cards &amp; Offline Notes</h3>
+        <p>Save opportunities on your device, write private notes per scholarship, and generate neat 1080×1080 visual summary cards to share on WhatsApp, Telegram, or X.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Scheduled CBT Hall & Live Leaderboard -->
+<section class="sec" id="cbt">
+  <div class="container cbt-split">
+    <div>
+      <span class="eyebrow green">Hall-Style Timed CBT Practice</span>
+      <h2 style="font-size:clamp(26px,3.2vw,36px);margin:8px 0 12px;letter-spacing:-.5px;line-height:1.18">Practise Like the Real Exam Hall — Rank on the Live Top 10 Leaderboard</h2>
+      <p style="color:var(--slate);font-size:16px;margin:0">Tap any category card on the right to jump straight into that CBT exam hall in the Web App, or take tests on the Android app — everyone competes together on the same real-time leaderboard.</p>
+      <ul class="check-list">
+        <li><i>✓</i><div><strong>All UTME, WASSCE &amp; NECO Streams:</strong> Use of English, Mathematics, Physics, Chemistry, Biology, Economics, Government, Literature-in-English, CRS, Commerce &amp; Civic Education.</div></li>
+        <li><i>✓</i><div><strong>Candidate Name on Official Result Card:</strong> Enter your name before starting — receive instant scoring, topic-by-topic strength breakdown, and step-by-step explanations during the review window.</div></li>
+        <li><i>✓</i><div><strong>Live Shared Top 10 Leaderboard:</strong> Students on Android, iPhone, and PC compete together on featured 🏆 Leaderboard subjects, ranked by highest score and fastest time.</div></li>
+        <li><i>✓</i><div><strong>Privacy-First by Design:</strong> Leaderboard entries automatically clear within 16 hours and personal weekly scores stay privately on your device.</div></li>
+      </ul>
+      <div class="cta-row">
+        <button type="button" class="btn-play green" data-jump-cbt="JAMB">
+          <div><small>Start in Browser Now</small>Open CBT Hall on Web ↑</div>
+        </button>
+        <a class="btn-play" href="https://play.google.com/store/apps/details?id=com.scholarhub.app" rel="noopener">
+          <div><small>Android App</small>Get on Google Play →</div>
+        </a>
+      </div>
+    </div>
+
+    <div class="cbt-cats">
+      <button type="button" class="ccat" data-jump-cbt="JAMB">
+        <div class="ccat-ic" style="background:#166534">J</div>
+        <div><b>JAMB (UTME)</b><span>All UTME subjects · Tap to open timetable &amp; hall</span></div>
+      </button>
+      <button type="button" class="ccat" data-jump-cbt="WAEC">
+        <div class="ccat-ic" style="background:#0369a1">W</div>
+        <div><b>WAEC (SSCE)</b><span>All WASSCE Science, Commercial &amp; Arts papers</span></div>
+      </button>
+      <button type="button" class="ccat" data-jump-cbt="NECO">
+        <div class="ccat-ic" style="background:#7c3aed">N</div>
+        <div><b>NECO (SSCE)</b><span>Scheduled NECO SSCE objective practice &amp; corrections</span></div>
+      </button>
+      <button type="button" class="ccat" data-jump-cbt="POST_UTME">
+        <div class="ccat-ic" style="background:#0f766e">P</div>
+        <div><b>Post-UTME</b><span>Separated by University, Polytechnic &amp; College</span></div>
+      </button>
+      <button type="button" class="ccat" data-jump-cbt="UNIV">
+        <div class="ccat-ic" style="background:#b45309">U</div>
+        <div><b>University CBT Test</b><span>Dedicated university space for GST &amp; faculty tests</span></div>
+      </button>
+      <button type="button" class="ccat" data-jump-cbt="SCHOOL">
+        <div class="ccat-ic" style="background:#be185d">S</div>
+        <div><b>School CBT Test</b><span>Dedicated secondary school tests &amp; assessments</span></div>
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- For Universities, Polytechnics & Secondary Schools -->
+<section class="sec" id="for-schools" style="padding-top:10px">
+  <div class="container">
+    <div class="inst-box">
+      <div class="inst-grid">
+        <div>
+          <span class="eyebrow amber">For Lecturers, HODs, Principals &amp; Schools</span>
+          <h2>Host Timed CBT Tests for Your University or Secondary School — Free</h2>
+          <p>Because ScholarHub now runs on both Android and any Web Browser (iPhone, iPad, Windows, Mac), 100% of your class can sit for your scheduled test simultaneously — no student is ever left out because of their phone type.</p>
+          <div class="cta-row">
+            <a class="btn-wa wa-partner" href="https://chat.whatsapp.com/DhVUXvIO8GZBoWsCw4IR0t" target="_blank" rel="noopener">Host a Test via WhatsApp ↗</a>
+            <a class="btn-sec" href="/cdn-cgi/l/email-protection#4b2d392a2528243b39222528223b272e7a0b2c262a22276528242674383e29212e283f760225383f223f3e3f2224256e797b08091f6e797b1f2e383f6e797b24256e797b18282324272a39033e29">Email <span class="__cf_email__" data-cfemail="a4c2d6c5cac7cbd4d6cdcac7cdd4c8c195e4c3c9c5cdc88ac7cbc9">[email&#160;protected]</span></a>
+          </div>
+        </div>
+        <div class="inst-steps">
+          <div class="istep">
+            <b>1. Strictly Separated by School Name</b>
+            <span>Your students select your exact University or Secondary School card — tests from different institutions never mix.</span>
+          </div>
+          <div class="istep">
+            <b>2. Works on Android, iPhone &amp; Laptop</b>
+            <span>Students with Android use the Play Store app; students on iPhone or PC take the exact same test via the Web App.</span>
+          </div>
+          <div class="istep">
+            <b>3. Server-Synced Timing &amp; Instant Grading</b>
+            <span>Exams open and auto-submit at your exact scheduled minute across all devices, with shuffled options and optional Top 10 Leaderboards.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section class="sec alt" id="faq">
+  <div class="container">
+    <div class="sec-hd">
+      <span class="eyebrow">Questions &amp; Answers</span>
+      <h2>Frequently Asked Questions</h2>
+    </div>
+    <div class="faq-wrap">
+      <details class="faq-item" open>
+        <summary>Can I use ScholarHub if I have an iPhone, iPad, or laptop (or can't download the app)?</summary>
+        <p>Yes! Scroll up to the <b>Full Interactive Web App</b> section on this page (or open <a href="app/index.html" style="color:#0284c7;font-weight:700">scholarhub.smartaiintel.com/app/</a>). Every feature — Scholarships, Filters, School News, Tech, Jobs, Saved items, Study Plan, and Live Scheduled CBT Practice + Leaderboards — works 100% in Safari, Chrome, Edge, or Firefox.</p>
+      </details>
+      <details class="faq-item">
+        <summary>Why should Android users still install the Google Play app?</summary>
+        <p>The Android app gives you background push notifications when new scholarships drop, automatic morning 14-day deadline countdown notifications, and 10-minute pre-exam CBT hall alerts even when your browser is closed.</p>
+      </details>
+      <details class="faq-item">
+        <summary>How do the scheduled CBT Practice tests and Leaderboards work?</summary>
+        <p>Each CBT session opens at its scheduled timetable time, just like a real CBT centre. You enter your name before starting, answer timed questions, and get your score, weak-topic study tips, and step-by-step corrections immediately. Featured subjects marked with 🏆 rank the Top 10 highest and fastest scorers live across both Web and Android users.</p>
+      </details>
+      <details class="faq-item">
+        <summary>How is my privacy handled when I enter my name for a CBT test?</summary>
+        <p>Candidates only enter a display name (no email, phone number, or account). Any leaderboard/session score row is automatically purged from our database within 16 hours, while your personal weekly score log stays privately on your device.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- Final Download / Launch CTA -->
+<section class="final-cta">
+  <div class="container">
+    <h2>Start Exploring Scholarships &amp; Live CBT Tests Today</h2>
+    <p>Download the official Android app on Google Play for background alerts, or launch the full-screen Web App right in your browser on iPhone, iPad, or PC.</p>
+    <div class="cta-row" style="justify-content:center">
+      <a class="btn-play" href="https://play.google.com/store/apps/details?id=com.scholarhub.app" rel="noopener">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M3.6 2.4c-.4.4-.6 1-.6 1.8v15.6c0 .8.2 1.4.6 1.8l.1.1L13 12.4v-.2L3.7 2.3l-.1.1zm12.5 13.1l-3.1-3.1v-.2l3.1-3.1.1.1 3.7 2.1c1.1.6 1.1 1.6 0 2.2l-3.7 2.1-.1-.1zM16.2 15.4L13 12.2 3.6 21.6c.4.4 1.1.5 1.9 0l10.7-6.2zm0-6.8L5.5 2.4c-.8-.5-1.5-.4-1.9 0L13 11.8l3.2-3.2z"/></svg>
+        <div><small>Get it Free on</small>Google Play</div>
+      </a>
+      <a class="btn-play green" href="app/index.html">
+        <span style="font-size:22px;line-height:1">🌐</span>
+        <div><small>iPhone · iPad · PC</small>Launch Full-Screen Web App</div>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- Footer -->
+<footer>
+  <div class="container">
+    <div class="foot-in">
+      <div>
+        <div style="color:#fff;font-weight:800;font-size:18px;margin-bottom:4px">Scholar<span style="color:#38bdf8">Hub</span></div>
+        <div>Scholarships · Nigerian School News · Tech Updates · Jobs · Free CBT Practice</div>
+      </div>
+      <div class="foot-links">
+        <a href="app/index.html">Full Web App</a>
+        <a href="https://play.google.com/store/apps/details?id=com.scholarhub.app" rel="noopener">Google Play</a>
+        <a href="#cbt">CBT Practice</a>
+        <a href="#for-schools">For Schools</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="/cdn-cgi/l/email-protection#93f5e1f2fdf0fce3e1fafdf0fae3fff6a2d3f4fef2faffbdf0fcfe">Contact</a>
+      </div>
+    </div>
+    <div class="disclaimer-bar">
+      <p style="margin:0 0 6px"><strong>Independent Platform Disclaimer:</strong> ScholarHub is an independent educational and opportunity-discovery platform and is not affiliated with, endorsed by, or an official portal of JAMB, WAEC, NECO, NUC, any government agency, or any scholarship provider. Always verify scholarship and job details on the linked official publisher website.</p>
+      <p style="margin:0">© <span id="yr"></span> ScholarHub · Contact: <a href="/cdn-cgi/l/email-protection#badcc8dbd4d9d5cac8d3d4d9d3cad6df8bfaddd7dbd3d694d9d5d7" style="color:#cbd5e1"><span class="__cf_email__" data-cfemail="f09682919e939f8082999e9399809c95c1b0979d91999cde939f9d">[email&#160;protected]</span></a> · Google Play is a trademark of Google LLC.</p>
+    </div>
+  </div>
+</footer>
+
+<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script>
+document.getElementById("yr").textContent = new Date().getFullYear();
+
+const SUPABASE_URL = "https://bmoicxrcyxbssgkfzahu.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_qI60qVcNwEW6DUN4Bdztjw_lJaeuijY";
+const PLAY_URL = "https://play.google.com/store/apps/details?id=com.scholarhub.app";
+const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// Detect Android devices (even if "Desktop site" is ticked in Android Chrome; never triggers for bots, iPhone, iPad, Mac, or Windows PC)
+function detectAndroid() {
+  const ua = navigator.userAgent || "";
+  if (/googlebot|bingbot|crawler|spider|lighthouse/i.test(ua)) return false;
+  if (/Android/i.test(ua)) return true;
+  if (navigator.userAgentData && /Android/i.test(navigator.userAgentData.platform || "")) return true;
+  if (/Linux (armv|aarch64)/i.test(navigator.platform || "") && navigator.maxTouchPoints > 0) return true;
+  return false;
+}
+const isAndroid = detectAndroid();
+function goToPlay(ev) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  location.href = PLAY_URL;
+}
+
+// 1) Interactive Hero Phone Preview
+const PH_VIEWS = {
+  sch: `
+    <div class="ph-card">
+      <h4>Commonwealth Master's &amp; PhD Scholarships (UK)</h4>
+      <div class="ph-meta">⏰ Full Tuition + Airfare + Living Stipend</div>
+      <div class="ph-tags"><i>🏛 official</i><i class="g">fully funded</i><i>masters / phd</i></div>
+    </div>
+    <div class="ph-card">
+      <h4>PTDF Overseas &amp; Local Scholarship Scheme</h4>
+      <div class="ph-meta">🔔 14-day deadline reminder ready</div>
+      <div class="ph-tags"><i>🇳🇬 Nigeria</i><i class="g">fully funded</i><i>undergrad / postgrad</i></div>
+    </div>
+    <div class="ph-card" style="margin-bottom:0">
+      <h4>DAAD Development-Related Postgraduate Courses</h4>
+      <div class="ph-meta">🟢 Open · Direct official application link</div>
+      <div class="ph-tags"><i>🇩🇪 Germany</i><i class="g">monthly stipend</i></div>
+    </div>`,
+  cbt: `
+    <div class="ph-card" style="background:linear-gradient(135deg,#14532d,#166534);color:#fff;border:0">
+      <div style="font-size:10.5px;font-weight:800;letter-spacing:.4px;opacity:.9">🟢 LIVE NOW · JAMB UTME</div>
+      <h4 style="color:#fff;font-size:15px;margin:3px 0">Use of English · 🏆 Leaderboard</h4>
+      <div style="font-size:21px;font-weight:850;letter-spacing:.5px;margin:4px 0">00:34:18</div>
+      <div style="font-size:11px;opacity:.92">👤 Candidate Name only · Instant corrections</div>
+    </div>
+    <div class="ph-card">
+      <h4>Post-UTME · University of Ibadan (UI)</h4>
+      <div class="ph-meta">📅 Scheduled Screening · 🏆 Top 10 Active</div>
+      <div class="ph-tags"><i class="g">Post-UTME</i><i>Separated by Institution</i></div>
+    </div>
+    <div class="ph-card" style="margin-bottom:0">
+      <h4>WAEC &amp; NECO · Science, Commercial &amp; Arts</h4>
+      <div class="ph-meta">📈 Topic Breakdown + Study Tips</div>
+      <div class="ph-tags"><i>Maths</i><i>Economics</i><i>Gov</i><i>Physics</i></div>
+    </div>`,
+  lb: `
+    <div style="font-size:12px;font-weight:800;color:#0f172a;margin:2px 2px 8px">🏆 Top 10 Leaderboard · Use of English</div>
+    <div class="ph-lb-row top"><span>🥇 Adebayo Pelumi</span><span>38/40 · 14m</span></div>
+    <div class="ph-lb-row"><span>🥈 Chidinma Okafor</span><span>37/40 · 16m</span></div>
+    <div class="ph-lb-row"><span>🥉 Ibrahim Musa</span><span>37/40 · 18m</span></div>
+    <div class="ph-lb-row"><span>4. Zainab Lawal</span><span>36/40 · 15m</span></div>
+    <div class="ph-lb-row" style="margin-bottom:6px"><span>5. Oluwaseun Adeyemi</span><span>35/40 · 17m</span></div>
+    <div style="font-size:11px;color:#64748b;text-align:center">Shared live across Android &amp; Web · Wipes after 16h</div>`
+};
+function setPhoneTab(k) {
+  document.querySelectorAll("[data-phtab]").forEach((b) => b.classList.toggle("on", b.dataset.phtab === k));
+  document.getElementById("phBody").innerHTML = PH_VIEWS[k] || PH_VIEWS.sch;
+}
+document.querySelectorAll("[data-phtab]").forEach((b) => (b.onclick = () => setPhoneTab(b.dataset.phtab)));
+setPhoneTab("sch");
+
+// 2) Embedded Full Web App controls (iframe loads on ALL devices; on Android, clicking any card/test inside the iframe redirects to Google Play!)
+const frame = document.getElementById("webAppFrame");
+const fsBtn = document.getElementById("fsBtn");
+
+if (isAndroid) {
+  // On Android, standalone / fullscreen / CBT-card jumps go straight to Google Play, while the live iframe stays visible!
+  document.querySelectorAll("#standaloneLink, .ios-tip a").forEach((el) => {
+    el.addEventListener("click", goToPlay, true);
+  });
+}
+
+function sendToWebApp(msg) {
+  if (frame && frame.contentWindow) {
+    frame.contentWindow.postMessage(Object.assign({ type: "scholarhub:tab" }, msg), "*");
+  }
+}
+
+document.querySelectorAll("[data-wtab]").forEach((btn) => {
+  btn.onclick = (e) => {
+    const t = btn.dataset.wtab;
+    if (isAndroid && (t === "saved" || t === "plan")) return goToPlay(e);
+    document.querySelectorAll("[data-wtab]").forEach((x) => x.classList.toggle("on", x === btn));
+    sendToWebApp({ tab: t });
+    const standalone = document.getElementById("standaloneLink");
+    if (standalone && !isAndroid) standalone.href = "app/index.html?tab=" + encodeURIComponent(t);
+  };
+});
+
+document.querySelectorAll("[data-jump-cbt]").forEach((btn) => {
+  btn.onclick = (e) => {
+    if (isAndroid) return goToPlay(e);
+    const exam = btn.dataset.jumpCbt;
+    document.querySelectorAll("[data-wtab]").forEach((x) => x.classList.toggle("on", x.dataset.wtab === "cbt"));
+    document.getElementById("web-app").scrollIntoView({ behavior: "smooth" });
+    setTimeout(() => sendToWebApp({ tab: "cbt", exam }), 250);
+  };
+});
+
+fsBtn.onclick = (e) => {
+  if (isAndroid) return goToPlay(e);
+  const on = document.body.classList.toggle("webapp-fs");
+  fsBtn.textContent = on ? "✕ Exit Fullscreen" : "⤢ Fullscreen";
+};
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.body.classList.contains("webapp-fs")) {
+    document.body.classList.remove("webapp-fs");
+    fsBtn.textContent = "⤢ Fullscreen";
+  }
+});
+
+// 3) Deep-link handoff for shared Scholarships (?s=<id>) and News/Jobs (?n=<nref>)
+const qs = new URLSearchParams(location.search), sId = qs.get("s"), nRef = qs.get("n");
+
+if (nRef && !sId) {
+  const appHref = "scholarhub://open?n=" + encodeURIComponent(nRef);
+  const openBtn = document.getElementById("openApp");
+  if (isAndroid) { openBtn.style.display = "inline-flex"; openBtn.href = appHref; setTimeout(() => { location.href = appHref; }, 400); }
+  else if (frame) { frame.src = "app/index.html?n=" + encodeURIComponent(nRef); }
+  document.getElementById("sharedWrap").style.display = "block";
+  document.getElementById("sharedCard").innerHTML = `
+    <div><span class="shared-badge">Shared from ScholarHub</span><h2>View this update in ScholarHub</h2><p>${isAndroid ? "Open in your installed ScholarHub app or get it free on Google Play." : "Read it directly in the Web App below."}</p></div>
+    <div class="shared-actions">
+      ${isAndroid ? `<a class="btn-play green" href="${esc(appHref)}"><div><small>Installed?</small>Open in App ↗</div></a>` : `<a class="btn-play green" href="#web-app"><div><small>iPhone · PC · Browser</small>View in Web App ↓</div></a>`}
+      <a class="btn-play" href="${PLAY_URL}" rel="noopener"><div><small>Android Users</small>Get on Google Play</div></a>
+    </div>`;
+}
+
+if (sId) {
+  const appHref = "scholarhub://open?s=" + encodeURIComponent(sId);
+  const openBtn = document.getElementById("openApp");
+  if (isAndroid) { openBtn.style.display = "inline-flex"; openBtn.href = appHref; setTimeout(() => { location.href = appHref; }, 400); }
+  else if (frame) { frame.src = "app/index.html?s=" + encodeURIComponent(sId); }
+  fetch(SUPABASE_URL + "/rest/v1/scholarships?select=title,summary,deadline,url,source&id=eq." + encodeURIComponent(sId), { headers: { apikey: SUPABASE_ANON_KEY } })
+    .then((r) => r.json())
+    .then((rows) => {
+      const i = rows && rows[0]; if (!i) return;
+      document.getElementById("sharedWrap").style.display = "block";
+      document.getElementById("sharedCard").innerHTML = `
+        <div>
+          <span class="shared-badge">Shared Scholarship Opportunity</span>
+          <h2>${esc(i.title)}</h2>
+          <div class="shared-meta">${i.deadline ? "⏰ Deadline: " + esc(i.deadline) : "🟢 Open — check official listing for dates"}${i.source ? " · Source: " + esc(i.source) : ""}</div>
+          <p>${esc((i.summary || "").slice(0, 280))}</p>
+        </div>
+        <div class="shared-actions">
+          ${isAndroid ? `<a class="btn-play green" href="${PLAY_URL}" rel="noopener"><div><small>Android App</small>Open on Google Play →</div></a>` : `<a class="btn-play green" href="#web-app" id="viewInWebBtn"><div><small>Full Details &amp; Save</small>Open in Web App ↓</div></a>`}
+          <a class="btn-play" href="${esc(i.url)}" target="_blank" rel="noopener"><div><small>Official Source</small>Apply on Site ↗</div></a>
+        </div>`;
+      const vw = document.getElementById("viewInWebBtn");
+      if (vw) vw.onclick = () => setTimeout(() => sendToWebApp({ sId }), 200);
+    }).catch(() => {});
+}
+
+// 4) Live scholarship count + dynamic WhatsApp link sync
+const today = new Date().toISOString().slice(0, 10);
+fetch(`${SUPABASE_URL}/rest/v1/scholarships?select=id&or=(deadline.is.null,deadline.gte.${today})&limit=1`, {
+  headers: { apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + SUPABASE_ANON_KEY, Prefer: "count=exact" }
+}).then((r) => {
+  const total = +(r.headers.get("content-range") || "").split("/")[1];
+  if (total > 50) document.getElementById("stSch").textContent = total.toLocaleString() + "+";
+}).catch(() => {});
+
+fetch(`${SUPABASE_URL}/rest/v1/app_settings?select=key,value`, {
+  headers: { apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + SUPABASE_ANON_KEY }
+}).then((r) => r.json()).then((rows) => {
+  if (!Array.isArray(rows)) return;
+  const map = Object.fromEntries(rows.map((x) => [x.key, x.value]));
+  if (map.whatsapp_url) document.querySelectorAll(".wa-link").forEach((a) => (a.href = map.whatsapp_url));
+  if (map.whatsapp_partner_url || map.whatsapp_url) {
+    document.querySelectorAll(".wa-partner").forEach((a) => (a.href = map.whatsapp_partner_url || map.whatsapp_url));
+  }
+}).catch(() => {});
+</script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6203be7db9295f6',t:'MTc5NTk0MDg1NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6203be7db9295f6',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>
