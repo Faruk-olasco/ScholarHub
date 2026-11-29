@@ -1,4 +1,4 @@
-/* ScholarHub Web Bridge: deep-links, parent-page tab switching, desktop grid & Android -> Play Store card redirect */
+/* ScholarHub Web Portal Controller: natural desktop nav sync, deep-links & Android -> Play Store redirect */
 (function () {
   const PLAY_URL = "https://play.google.com/store/apps/details?id=com.scholarhub.app";
 
@@ -18,16 +18,10 @@
       ev.stopPropagation();
       if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
     }
-    try {
-      window.top.location.href = PLAY_URL;
-    } catch (e) {
-      window.location.href = PLAY_URL;
-    }
+    window.location.href = PLAY_URL;
   }
 
-  if (window.self !== window.top) document.body.classList.add("is-embedded");
-
-  // Android web visitors: let the live feed & CBT cards load visibly, and redirect to Google Play
+  // Android visitors: let the whole portal & live cards render naturally, and redirect to Google Play
   // the moment they tap ANY card, filter, bookmark, CBT category, or test action!
   if (isAndroidWeb) {
     const ANDROID_BLOCK_SEL = [
@@ -48,7 +42,10 @@
       ".cb-test",
       "[data-tab='saved']",
       "[data-tab='plan']",
-      "#alertsBtn"
+      "[data-dnav='saved']",
+      "[data-dnav='plan']",
+      "#alertsBtn",
+      "#deskAlertsBtn"
     ].join(", ");
 
     document.addEventListener("click", (ev) => {
@@ -66,15 +63,24 @@
   }
 
   const listEl = document.getElementById("list");
-  function syncGridClass() {
-    if (!listEl || typeof state === "undefined") return;
-    const twoCol = state.tab !== "cbt" && state.tab !== "plan";
-    listEl.classList.toggle("grid-ok", twoCol);
+  function syncNavUI() {
+    if (typeof state === "undefined") return;
+    if (listEl) {
+      const multiCol = state.tab !== "cbt" && state.tab !== "plan";
+      listEl.classList.toggle("grid-ok", multiCol);
+    }
+    document.querySelectorAll("[data-dnav]").forEach((btn) => {
+      btn.classList.toggle("on", btn.dataset.dnav === state.tab);
+    });
   }
 
   function switchWebSection(target, extra) {
     if (typeof state === "undefined") return;
     extra = extra || {};
+    if (isAndroidWeb && (target === "saved" || target === "plan")) {
+      redirectToPlay();
+      return;
+    }
     if (target === "jobs") {
       const jb = document.getElementById("jobsBtn");
       if (jb) jb.click();
@@ -89,31 +95,30 @@
         const cb = document.getElementById("cbtBtn");
         if (cb) cb.click();
       }
-    } else if (isAndroidWeb && (target === "saved" || target === "plan")) {
-      redirectToPlay();
-      return;
     } else {
       const tb = document.querySelector(`.tabs [data-tab="${target}"]`);
       if (tb) tb.click();
     }
-    syncGridClass();
+    syncNavUI();
   }
 
-  // Listen for instant tab-switch commands from the parent ScholarHub homepage
-  window.addEventListener("message", (ev) => {
-    const d = ev && ev.data;
-    if (!d || d.type !== "scholarhub:tab") return;
-    if (!isAndroidWeb && d.sId && typeof openById === "function") {
-      switchWebSection("all");
-      setTimeout(() => openById(d.sId), 150);
-      return;
-    }
-    if (!isAndroidWeb && d.nRef) {
-      openSharedNewsOnWeb(d.nRef);
-      return;
-    }
-    switchWebSection(d.tab || "all", d);
+  // Wire Desktop Top Navigation Buttons
+  document.querySelectorAll("[data-dnav]").forEach((btn) => {
+    btn.onclick = (e) => {
+      const t = btn.dataset.dnav;
+      if (isAndroidWeb && (t === "saved" || t === "plan")) return redirectToPlay(e);
+      switchWebSection(t);
+    };
   });
+
+  const deskBell = document.getElementById("deskAlertsBtn");
+  if (deskBell) {
+    deskBell.onclick = (e) => {
+      if (isAndroidWeb) return redirectToPlay(e);
+      const ab = document.getElementById("alertsBtn");
+      if (ab) ab.click();
+    };
+  }
 
   // Open shared ?n=<table:id> items on non-Android web
   async function openSharedNewsOnWeb(ref) {
@@ -146,10 +151,10 @@
     alertsHint.insertAdjacentElement("afterend", box);
   }
 
-  document.addEventListener("click", () => setTimeout(syncGridClass, 30));
-  syncGridClass();
+  document.addEventListener("click", () => setTimeout(syncNavUI, 30));
+  syncNavUI();
 
-  // Apply URL parameters (?tab=..., ?n=..., ?cbt=...)
+  // Apply URL parameters (?tab=..., ?n=..., ?cbt=..., ?s=...)
   const qp = new URLSearchParams(location.search);
   if (isAndroidWeb && (qp.get("s") || qp.get("n"))) {
     redirectToPlay();
