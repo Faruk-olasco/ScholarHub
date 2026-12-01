@@ -98,6 +98,13 @@ header#top .brand .brand-cap { color: #fff; }
   background: #16a34a;
   color: #fff;
 }
+.desk-nav button.dnav-forum {
+  color: #d8b4fe;
+}
+.desk-nav button.dnav-forum.on {
+  background: #7c3aed;
+  color: #fff;
+}
 
 header#top #refreshBtn,
 header#top .desk-bell {
@@ -225,7 +232,8 @@ main#list { padding: 0; }
   body:not(.mode-cbt) main#list.grid-ok > .task {
     grid-column: 1 / -1;
   }
-  body.mode-cbt .portal-shell {
+  body.mode-cbt .portal-shell,
+  body.mode-forum .portal-shell {
     max-width: 840px;
   }
   .sheet {
@@ -284,3 +292,19 @@ main#list { padding: 0; }
     transform: translate(-50%, 0);
   }
 }
+
+/* AdSense / Infolinks / Ad-Network Exam & UGC Safety: never show overlays or auto-ads during an active timed exam or inside unmoderated UGC threads */
+body.cbt-test #shCookieBar,
+body.cbt-fullscreen #shCookieBar,
+body.cbt-test .adsbygoogle,
+body.cbt-fullscreen .adsbygoogle,
+body.mode-forum .adsbygoogle,
+body.cbt-test div[id^="IL_"],
+body.cbt-fullscreen div[id^="IL_"],
+body.mode-forum div[id^="IL_"],
+body.cbt-test .IL_BASE,
+body.cbt-fullscreen .IL_BASE,
+body.mode-forum .IL_BASE {
+  display: none !important;
+}
+

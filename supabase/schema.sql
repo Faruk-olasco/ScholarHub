@@ -107,3 +107,99 @@ drop policy if exists "app can queue links" on pull_requests;
 create policy "app can queue links" on pull_requests for insert with check (true);
 drop policy if exists "app can read queue" on pull_requests;
 create policy "app can read queue" on pull_requests for select using (true);
+
+-- ---------- CBT Practice (JAMB, WAEC & NECO) ----------
+create table if not exists app_settings (
+  key   text primary key,
+  value text not null
+);
+
+create table if not exists cbt_notices (
+  id         bigserial primary key,
+  exam       text,                    -- NULL = general notice; or 'JAMB' | 'WAEC' | 'NECO' | 'POST_UTME' | 'UNIV' | 'SCHOOL'
+  school     text,                    -- optional school/university filter for school-specific notices
+  body       text not null,
+  active     boolean default true,
+  created_at timestamptz default now()
+);
+
+create table if not exists cbt_sessions (
+  id           bigserial primary key,
+  exam         text not null check (exam in ('JAMB', 'WAEC', 'NECO', 'POST_UTME', 'UNIV', 'SCHOOL')),
+  school       text,                  -- NULL for JAMB/WAEC/NECO; exact school/university name for POST_UTME / UNIV / SCHOOL
+  access_code  text,                  -- NULL = free/open; optional class code if a school requests restricted entry
+  subject      text not null,
+  starts_at    timestamptz not null,
+  duration_min int not null default 40,
+  review_min   int not null default 30,
+  n_questions  int not null default 40,
+  leaderboard  boolean not null default false, -- true = generate 16-hour Top 10 leaderboard for this subject
+  active       boolean default true,
+  created_at   timestamptz default now()
+);
+create index if not exists cbt_sessions_starts_idx on cbt_sessions (starts_at);
+create index if not exists cbt_sessions_exam_idx   on cbt_sessions (exam, active, starts_at);
+create index if not exists cbt_sessions_school_idx on cbt_sessions (exam, school, starts_at);
+
+create table if not exists cbt_questions (
+  id          bigserial primary key,
+  session_id  bigint not null references cbt_sessions(id) on delete cascade,
+  topic       text not null default 'General',
+  passage     text,
+  image       text,
+  question    text not null,
+  a           text not null,
+  b           text not null,
+  c           text not null,
+  d           text not null,
+  answer      text not null check (answer in ('A', 'B', 'C', 'D')),
+  explanation text
+);
+create index if not exists cbt_questions_session_idx on cbt_questions (session_id);
+
+create table if not exists cbt_tips (
+  id      bigserial primary key,
+  exam    text not null,
+  subject text not null,
+  topic   text not null,
+  tip     text not null
+);
+create unique index if not exists cbt_tips_exam_subject_topic_idx on cbt_tips (exam, subject, topic);
+
+alter table app_settings  enable row level security;
+alter table cbt_notices   enable row level security;
+alter table cbt_sessions  enable row level security;
+alter table cbt_questions enable row level security;
+alter table cbt_tips      enable row level security;
+
+drop policy if exists "public read app_settings" on app_settings;
+create policy "public read app_settings" on app_settings for select using (true);
+
+drop policy if exists "public read cbt_notices" on cbt_notices;
+create policy "public read cbt_notices" on cbt_notices for select using (active = true);
+
+drop policy if exists "public read cbt_sessions" on cbt_sessions;
+create policy "public read cbt_sessions" on cbt_sessions for select using (active = true);
+
+drop policy if exists "public read live cbt_questions" on cbt_questions;
+create policy "public read live cbt_questions" on cbt_questions for select using (
+  exists (
+    select 1 from cbt_sessions s
+    where s.id = cbt_questions.session_id
+      and s.active = true
+      and now() >= s.starts_at - interval '2 minutes'
+      and now() <= s.starts_at + (s.duration_min + s.review_min + 5) * interval '1 minute'
+  )
+);
+
+drop policy if exists "public read cbt_tips" on cbt_tips;
+create policy "public read cbt_tips" on cbt_tips for select using (true);
+
+grant select on app_settings, cbt_notices, cbt_sessions, cbt_questions, cbt_tips to anon, authenticated;
+
+create or replace view cbt_now as select now() as t;
+grant select on cbt_now to anon, authenticated;
+
+create or replace function purge_old_cbt() returns void language sql as $$
+  delete from cbt_sessions where starts_at < now() - interval '8 days';
+$$;

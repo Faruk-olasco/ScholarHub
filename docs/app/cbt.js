@@ -1,7 +1,7 @@
-// ScholarHub - CBT Practice (JAMB, WAEC, NECO, Post-UTME, University CBT & School CBT) + Leaderboard + floating WhatsApp button.
+// ScholarHub - CBT Practice (JAMB, WAEC, NECO, Post-UTME, University CBT & School CBT) + Class Passwords + Leaderboard + floating WhatsApp button.
 // Loaded after app.js and uses its helpers ($, esc, api, openUrl, maybeInterstitial, LocalNotif, isNative, state, nativeFeed, SB_URL, SB_HEADERS).
-// Rules: tests run ONLY at scheduled times; candidate enters name before starting; answers hidden until Submit; auto-submit when time is up;
-// optional per-subject leaderboard (`leaderboard = true`) auto-deletes from Supabase within 16 hours; local scores reset every Monday.
+// Rules: tests run ONLY at scheduled times; candidate enters name (+ class password if locked) before starting; answers hidden until Submit;
+// auto-submit when time is up; students see score + corrections immediately unless a school sets `delay_result = true`.
 (function () {
   "use strict";
   const $ = (s) => document.querySelector(s);
@@ -77,12 +77,37 @@
     return ((w[0] ? w[0][0] : "S") + (w[1] ? w[1][0] : "")).toUpperCase();
   };
   const WA_DEFAULT = "https://chat.whatsapp.com/DhVUXvIO8GZBoWsCw4IR0t";
+  const TEACHER_URL = "https://scholarhub.smartaiintel.com/results/";
   const MOCK = /[?&]cbtmock/.test(location.search);                 // ?cbtmock=1 -> built-in sample data (for previewing the screens)
   const LS = {
     get: (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null || v === undefined ? d : v; } catch (e) { return d; } },
     set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
     del: (k) => localStorage.removeItem(k),
   };
+  const SS = {
+    get: (k, d) => { try { const v = JSON.parse(sessionStorage.getItem(k)); return v === null || v === undefined ? d : v; } catch (e) { return d; } },
+    set: (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  };
+  const pwFor = (sid) => SS.get("cbt:pw:" + sid, "");
+  const rememberPw = (sid, pw) => { if (pw) SS.set("cbt:pw:" + sid, String(pw).trim()); };
+
+  // ---------- Supabase RPC helper ----------
+  async function sbRpc(fn, payload) {
+    const base = (window.SUPABASE_URL || "").replace(/\/$/, "");
+    const r = await fetch(base + "/rest/v1/rpc/" + fn, {
+      method: "POST",
+      headers: {
+        apikey: window.SUPABASE_ANON_KEY,
+        Authorization: "Bearer " + window.SUPABASE_ANON_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload || {}),
+    });
+    if (r.status === 404) return { _missingRpc: true, ok: false };
+    const data = await r.json().catch(() => null);
+    if (!r.ok) return { ok: false, error: (data && (data.message || data.error)) || ("Error " + r.status) };
+    return data || { ok: false };
+  }
 
   // ---------- candidate profile & anonymous device key ----------
   function devId() {
@@ -113,7 +138,7 @@
   const S = {
     sessions: [], notices: [], settings: {}, tips: {},
     exam: null, school: null, schoolQ: "",
-    view: "pick", pendingSid: null, editName: false,
+    view: "pick", pendingSid: null, checkinErr: "", editName: false,
     loaded: false, run: null, review: null, tick: null,
   };
 
@@ -123,38 +148,116 @@
   function resultFor(sid) { return results().list.find((x) => x.sid === sid); }
   function saveResult(res) { const r = results(); r.list = r.list.filter((x) => x.sid !== res.sid); r.list.unshift(res); LS.set("cbt:results", r); }
 
-  // ---------- upload score to temporary 16-hour Supabase leaderboard / school sheet ----------
+  // ---------- upload score to Supabase leaderboard / Teacher Score Sheet ----------
   async function uploadScore(res) {
     if (MOCK || !res || res.uploaded) return;
-    const shouldSave = !!(res.leaderboard || res.exam === "UNIV" || res.exam === "SCHOOL");
+    const shouldSave = !!(res.leaderboard || res.exam === "UNIV" || res.exam === "SCHOOL" || res.hasPassword || res.delayed);
     if (!shouldSave || !res.studentName) return;
+    const usedSec = Math.max(1, Math.round((res.used || 0) / 1000));
+    const pw = res.pw || pwFor(res.sid) || null;
     try {
-      const url = ((window.SUPABASE_URL || "").replace(/\/$/, "")) + "/rest/v1/cbt_results";
-      const r = await fetch(url, {
-        method: "POST",
-        headers: {
-          apikey: window.SUPABASE_ANON_KEY,
-          Authorization: "Bearer " + window.SUPABASE_ANON_KEY,
-          "Content-Type": "application/json",
-          Prefer: "resolution=ignore-duplicates,return=minimal",
-        },
-        body: JSON.stringify({
-          session_id: res.sid,
-          exam: res.exam,
-          school: res.school || null,
-          subject: res.subject,
-          student_name: res.studentName,
-          device_id: devId(),
-          score: res.score,
-          total: res.total,
-          used_sec: Math.max(1, Math.round((res.used || 0) / 1000)),
-        }),
+      const rpcOut = await sbRpc("cbt_submit_result", {
+        p_session_id: res.sid,
+        p_student_name: res.studentName,
+        p_device_id: devId(),
+        p_used_sec: usedSec,
+        p_password: pw,
+        p_answers: res.ansMap || null,
+        p_question_ids: res.qIds || null,
+        p_score: typeof res.score === "number" ? res.score : null,
+        p_total: res.total || null,
       });
-      if (r.ok || r.status === 409) {
+      if (rpcOut && rpcOut.ok) {
+        if (!rpcOut.delayed && typeof rpcOut.score === "number") {
+          res.score = rpcOut.score;
+          res.total = rpcOut.total || res.total;
+          res.delayed = false;
+        }
         res.uploaded = true;
+        delete res.ansMap;
+        delete res.qIds;
+        delete res.pw;
         saveResult(res);
+        return;
+      }
+      // Fallback for unlocked non-delayed sessions if RPC has not been installed yet
+      if (rpcOut && rpcOut._missingRpc && !res.hasPassword && !res.delayed && typeof res.score === "number") {
+        const url = ((window.SUPABASE_URL || "").replace(/\/$/, "")) + "/rest/v1/cbt_results";
+        const r = await fetch(url, {
+          method: "POST",
+          headers: {
+            apikey: window.SUPABASE_ANON_KEY,
+            Authorization: "Bearer " + window.SUPABASE_ANON_KEY,
+            "Content-Type": "application/json",
+            Prefer: "resolution=ignore-duplicates,return=minimal",
+          },
+          body: JSON.stringify({
+            session_id: res.sid,
+            exam: res.exam,
+            school: res.school || null,
+            subject: res.subject,
+            student_name: res.studentName,
+            device_id: devId(),
+            score: res.score,
+            total: res.total,
+            used_sec: usedSec,
+          }),
+        });
+        if (r.ok || r.status === 409) {
+          res.uploaded = true;
+          saveResult(res);
+        }
       }
     } catch (e) { console.warn("cbt score upload", e); }
+  }
+
+  // ---------- check if any delayed school/univ scores have now been released by Teacher ----------
+  async function syncDelayedResults() {
+    if (MOCK) return false;
+    const pending = results().list.filter((r) => r.delayed);
+    if (!pending.length) return false;
+    let changed = false;
+    for (const r of pending) {
+      if (!r.uploaded) await uploadScore(r);
+      const sess = S.sessions.find((x) => x.id === r.sid);
+      if (sess && sess.delay_result) continue;
+      try {
+        const out = await sbRpc("cbt_my_result", { p_session_id: r.sid, p_device_id: devId() });
+        if (out && out.ok && !out.delayed && typeof out.score === "number") {
+          r.score = out.score;
+          r.total = out.total || r.total;
+          r.delayed = false;
+          saveResult(r);
+          changed = true;
+          // Hydrate full question corrections if the review window is still open
+          const rv = LS.get("cbt:review:" + r.sid, null);
+          if (rv && rv.delayed && now() < rv.revAt) {
+            const uq = await sbRpc("cbt_unlock_questions", { p_session_id: r.sid, p_password: rv.pw || pwFor(r.sid) || null });
+            if (uq && uq.ok && !uq.delay_result && Array.isArray(uq.questions) && uq.questions.length) {
+              const qMap = new Map(uq.questions.map((q) => [q.id, q]));
+              const ordered = (rv.qIds || []).map((id) => qMap.get(id)).filter(Boolean);
+              if (ordered.length) {
+                const topics = {};
+                ordered.forEach((q) => {
+                  const tk = q.topic || "General";
+                  const t = (topics[tk] = topics[tk] || [0, 0]);
+                  t[1]++;
+                  if ((rv.ans || {})[q.id] === q.answer) t[0]++;
+                });
+                r.topics = topics;
+                saveResult(r);
+                rv.qs = ordered;
+                rv.delayed = false;
+                rv.res = r;
+                LS.set("cbt:review:" + r.sid, rv);
+                if (S.review && S.review.sid === r.sid) S.review = rv;
+              }
+            }
+          }
+        }
+      } catch (e) {}
+    }
+    return changed;
   }
 
   async function fetchLeaderboard(sid) {
@@ -164,6 +267,8 @@
         { student_name: p.name || "Adebayo Pelumi", score: 8, total: 8, used_sec: 95 },
         { student_name: "Chidinma Okafor", score: 7, total: 8, used_sec: 112 },
         { student_name: "Ibrahim Musa", score: 7, total: 8, used_sec: 134 },
+        { student_name: "Zainab Lawal", score: 6, total: 8, used_sec: 128 },
+        { student_name: "Oluwaseun Adeyemi", score: 6, total: 8, used_sec: 149 },
       ];
     }
     try {
@@ -172,23 +277,74 @@
     } catch (e) { return []; }
   }
 
+  function treeNodeHtml(entry, rank, me, color) {
+    const cfg = rank === 1
+      ? { cls: "r1", icon: "\ud83d\udc51", title: "1st Champion", wait: "1st Place \u00b7 Open" }
+      : rank === 2
+      ? { cls: "r2", icon: "\ud83e\udd48", title: "2nd Place", wait: "2nd Place \u00b7 Waiting\u2026" }
+      : { cls: "r3", icon: "\ud83e\udd49", title: "3rd Place", wait: "3rd Place \u00b7 Waiting\u2026" };
+    if (!entry) {
+      return `<div class="cb-tnode empty ${cfg.cls}">
+        <span class="cb-tmedal">${cfg.icon}</span>
+        <div class="cb-tnm muted">${cfg.wait}</div>
+        <div class="cb-ttm">Finish fast to claim!</div>
+      </div>`;
+    }
+    const isMe = me && String(entry.student_name || "").trim().toLowerCase() === me;
+    const pct = entry.total ? Math.round((entry.score / entry.total) * 100) : 0;
+    return `<div class="cb-tnode ${cfg.cls}${isMe ? " me" : ""}" style="${isMe ? `outline:2.5px solid ${color}` : ""}">
+      <div class="cb-tbadge">${cfg.icon} <span>${cfg.title}</span>${isMe ? ' <b class="you">YOU</b>' : ""}</div>
+      <div class="cb-tava">${esc(initialsOf(entry.student_name))}</div>
+      <div class="cb-tnm" title="${esc(entry.student_name)}">${esc(entry.student_name)}</div>
+      <div class="cb-tsc">${entry.score}/${entry.total} <i>(${pct}%)</i></div>
+      <div class="cb-ttm">\u23f1 ${hms((entry.used_sec || 0) * 1000)}</div>
+    </div>`;
+  }
+
   function leaderboardHtml(rows, subject, myName, color) {
-    const medals = ["\ud83e\udd47", "\ud83e\udd48", "\ud83e\udd49"];
     const me = String(myName || "").trim().toLowerCase();
-    return `<div class="cb-card cb-lb">
-      <div class="cb-lb-hd"><h3>\ud83c\udfc6 Top 10 Leaderboard \u00b7 ${esc(subject)}</h3><button class="cb-lb-ref" id="cbLbRef" title="Refresh leaderboard">\u21bb</button></div>
+    const myIdx = me ? rows.findIndex((x) => String(x.student_name || "").trim().toLowerCase() === me) : -1;
+    const myRank = myIdx >= 0 ? myIdx + 1 : 0;
+    const confettiColors = ["#f59e0b", "#10b981", "#3b82f6", "#ec4899", "#8b5cf6", "#ef4444", "#eab308", "#06b6d4", "#f97316", "#22c55e", "#6366f1", "#f43f5e"];
+    const confetti = rows.length
+      ? `<div class="cb-confetti" aria-hidden="true">${confettiColors.map((c, i) => `<i style="--ci:${i};--cc:${c}"></i>`).join("")}</div>`
+      : "";
+    const myBanner = myRank === 1
+      ? `<div class="cb-win-ban gold">\ud83c\udf89 \ud83d\udc51 Congratulations <b>${esc(myName)}</b>! You are #1 Champion! \ud83c\udf8a</div>`
+      : myRank === 2 || myRank === 3
+      ? `<div class="cb-win-ban podium">\ud83c\udf8a Congratulations <b>${esc(myName)}</b>! You made the Top 3 Champions Tree (#${myRank})! \ud83c\udfc5</div>`
+      : myRank > 3
+      ? `<div class="cb-win-ban top10">\ud83d\udc4f Well done <b>${esc(myName)}</b>! You ranked <b>#${myRank}</b> in the live Top 10!</div>`
+      : rows.length
+      ? `<div class="cb-win-ban aud">\ud83c\udf89 Celebrating Today's Top 3 Champions \u00b7 Live Standings!</div>`
+      : "";
+    const rest = rows.slice(3);
+    return `<div class="cb-card cb-lb${rows.length ? " celebrate" : ""}">
+      ${confetti}
+      <div class="cb-lb-hd"><h3>\ud83c\udfc6 Champions Tree \u00b7 ${esc(subject)}</h3><button class="cb-lb-ref" id="cbLbRef" title="Refresh leaderboard">\u21bb</button></div>
+      ${myBanner}
       ${rows.length
-        ? `<div class="cb-lb-list">${rows.map((x, i) => {
+        ? `<div class="cb-tree">
+            <div class="cb-tree-root">${treeNodeHtml(rows[0], 1, me, color)}</div>
+            <div class="cb-tree-stem" aria-hidden="true"><span></span></div>
+            <div class="cb-tree-branch" aria-hidden="true"></div>
+            <div class="cb-tree-kids">
+              ${treeNodeHtml(rows[1] || null, 2, me, color)}
+              ${treeNodeHtml(rows[2] || null, 3, me, color)}
+            </div>
+          </div>
+          ${rest.length ? `<div class="cb-lb-div">Runners-Up (#4 \u2013 #${rows.length})</div><div class="cb-lb-list">${rest.map((x, idx) => {
+            const rk = idx + 4;
             const isMe = me && String(x.student_name || "").trim().toLowerCase() === me;
             return `<div class="cb-lb-row${isMe ? " me" : ""}" style="${isMe ? `border-color:${color}` : ""}">
-              <span class="rk">${medals[i] || (i + 1) + "."}</span>
+              <span class="rk">${rk}.</span>
               <span class="nm">${esc(x.student_name)}</span>
               <span class="tm">\u23f1 ${hms((x.used_sec || 0) * 1000)}</span>
               <b class="sc" style="color:${color}">${x.score}/${x.total}</b>
             </div>`;
-          }).join("")}</div>`
-        : `<div class="cb-muted">No submitted scores yet for this session. Be the first to finish!</div>`}
-      <div class="cb-muted" style="font-size:12px;margin-top:8px;text-align:center">Ranked by highest score, then fastest time \u00b7 Auto-clears within 16 hours.</div>
+          }).join("")}</div>` : ""}`
+        : `<div class="cb-muted" style="text-align:center;padding:12px 4px">\ud83c\udfc6 No submitted scores yet for this session \u2014 finish strong to claim the #1 Crown!</div>`}
+      <div class="cb-muted" style="font-size:12px;margin-top:10px;text-align:center">Ranked by highest score, then fastest time \u00b7 Live across all devices.</div>
     </div>`;
   }
 
@@ -209,6 +365,7 @@
       ]);
       S.sessions = s.items; S.notices = n.items; S.settings = Object.fromEntries(st.items.map((x) => [x.key, x.value]));
       LS.set("cbt:cache", { sessions: S.sessions, notices: S.notices, settings: S.settings, t: now() });
+      await syncDelayedResults();
     } catch (e) {
       const c = LS.get("cbt:cache", null); if (c) { S.sessions = c.sessions; S.notices = c.notices; S.settings = c.settings; }
     }
@@ -244,7 +401,7 @@
 
   function latestLeaderboardSession(sessions) {
     const cutoff = now() - 16 * 3600000;
-    const active = sessions.filter((s) => s.leaderboard && sStart(s) <= now() && sEnd(s) >= cutoff);
+    const active = sessions.filter((s) => s.leaderboard && !s.delay_result && sStart(s) <= now() && sEnd(s) >= cutoff);
     return active.length ? active[active.length - 1] : null;
   }
 
@@ -308,9 +465,10 @@
   function sessionStatusLine(color, cur) {
     if (!cur) return `<span class="nx" style="color:${color}">\ud83d\udcc5 View daily timetable &amp; weekly scores</span>`;
     const ph = phaseOf(cur);
-    if (ph === "live") return `<span class="nx live-nx">\ud83d\udfe2 LIVE NOW: ${esc(cur.subject)} (closes ${fmtT(sEnd(cur))})</span>`;
+    const lk = cur.has_password ? " \ud83d\udd12" : "";
+    if (ph === "live") return `<span class="nx live-nx">\ud83d\udfe2 LIVE NOW: ${esc(cur.subject)}${lk} (closes ${fmtT(sEnd(cur))})</span>`;
     if (ph === "review") return `<span class="nx" style="color:${color}">\ud83d\udcdd Just finished: ${esc(cur.subject)} \u00b7 review open</span>`;
-    return `<span class="nx" style="color:${color}">\u23f0 Next test: ${esc(cur.subject)}, ${isToday(sStart(cur)) ? "today" : fmtD(sStart(cur))} ${fmtT(sStart(cur))}</span>`;
+    return `<span class="nx" style="color:${color}">\u23f0 Next test: ${esc(cur.subject)}${lk}, ${isToday(sStart(cur)) ? "today" : fmtD(sStart(cur))} ${fmtT(sStart(cur))}</span>`;
   }
   function categoryLineHtml(e) {
     if (!e.bySchool) return sessionStatusLine(e.color, currentSession(e.id));
@@ -337,6 +495,11 @@
   }
   function crumb(label, color) { return `<div class="cb-crumb" style="${color ? `background:${color}` : ""}"><button class="cb-back" data-back="1">\u2039</button><span>${esc(label)}</span></div>`; }
 
+  function openTeacherPortal() {
+    if (typeof isNative !== "undefined" && isNative) openUrl(TEACHER_URL);
+    else window.location.href = "../results/index.html";
+  }
+
   // ---------- school / university selector (separates institutions cleanly!) ----------
   function renderSchools() {
     document.body.classList.remove("cbt-test");
@@ -352,15 +515,21 @@
         }).join("")
       : `<div class="cb-card"><div class="cb-muted">${all.length ? `No ${esc(ex.schoolLabel.toLowerCase())} matches "${esc(S.schoolQ)}". Clear search to see all.` : `No ${esc(ex.schoolLabel.toLowerCase())} has a scheduled test open right now. Check back soon or tap \u21bb at the top to refresh.`}</div></div>`;
 
+    const isSchoolOrUniv = ex.id === "SCHOOL" || ex.id === "UNIV";
     const partnerMsg = ex.id === "POST_UTME"
       ? "Want a specific university, polytechnic or college Post-UTME mock added? Let us know on WhatsApp."
-      : `Are you a lecturer, HOD, principal or teacher? Host timed ${ex.name} assessments for your students on ScholarHub \u2014 separated cleanly under your ${ex.schoolLabel.toLowerCase()}'s name.`;
+      : `Are you a lecturer, HOD, principal or teacher? Host password-protected ${ex.name} assessments for your class \u2014 with live Excel/CSV score sheets via Teacher PIN.`;
 
     root().innerHTML = `${crumb(ex.name + " \u00b7 Select " + ex.schoolLabel, ex.color)}<div class="cb-page">
       ${noticeHtml(ex.id, null)}
       ${all.length > 1 ? `<div class="cb-sbox"><input id="cbSchQ" type="search" placeholder="Search ${esc(ex.schoolLabel.toLowerCase())} name\u2026" value="${esc(S.schoolQ)}"></div>` : ""}
       <div id="cbSchList">${cardsHtml}</div>
-      <div class="cb-card cb-partner"><h3>\ud83c\udfdb Upload questions for your ${esc(ex.schoolLabel.toLowerCase())}</h3><div class="cb-muted">${esc(partnerMsg)}</div><button class="cb-btn" style="background:${ex.color}" id="cbWaPartner">Contact ScholarHub on WhatsApp \u2197</button></div>
+      <div class="cb-card cb-partner">
+        <h3>\ud83c\udfdb ${isSchoolOrUniv ? `For ${esc(ex.schoolLabel)}s, Principals & Lecturers` : `Upload questions for your ${esc(ex.schoolLabel.toLowerCase())}`}</h3>
+        <div class="cb-muted">${esc(partnerMsg)}</div>
+        ${isSchoolOrUniv ? `<button class="cb-btn-sec" id="cbTeachPortal">\ud83d\udcca Teacher / Lecturer Score Sheet (Enter PIN) \u2192</button>` : ""}
+        <button class="cb-btn" style="background:${ex.color}" id="cbWaPartner">Contact ScholarHub on WhatsApp \u2197</button>
+      </div>
       <div class="cb-note">\u2139\ufe0f Independent practice &amp; assessment platform \u2014 not an official portal of any government agency or exam board unless explicitly announced by your lecturer/school.</div>
     </div>`;
 
@@ -378,6 +547,7 @@
       S.school = b.dataset.school; S.editName = false; S.view = "exam"; render(); window.scrollTo(0, 0);
       scheduleReminders(ex.id, S.school);
     }));
+    const tp = $("#cbTeachPortal"); if (tp) tp.onclick = openTeacherPortal;
     const wp = $("#cbWaPartner"); if (wp) wp.onclick = () => openUrl(S.settings.whatsapp_partner_url || S.settings.whatsapp_url || WA_DEFAULT);
   }
 
@@ -386,8 +556,8 @@
     if (S.editName || !p.name) {
       return `<div class="cb-card cb-cand">
         <h3>\ud83d\udc64 Candidate Name</h3>
-        <div class="cb-muted" style="margin-bottom:8px">Enter your name so it appears on your result and any active leaderboard.</div>
-        <input id="cbPName" class="cb-inp" type="text" maxlength="60" placeholder="Your name (e.g. Adebayo Pelumi)" value="${esc(p.name)}">
+        <div class="cb-muted" style="margin-bottom:8px">Enter your full name so it appears on your result and class score sheet.</div>
+        <input id="cbPName" class="cb-inp" type="text" maxlength="60" placeholder="Your full name (e.g. Adebayo Pelumi)" value="${esc(p.name)}">
         <div class="cb-cand-act">
           ${p.name ? `<button class="ghost" id="cbPCancel">Cancel</button>` : ""}
           <button style="background:${ex.color}" id="cbPSave">Save name</button>
@@ -407,31 +577,55 @@
     let top;
     if (!cur) top = `<div class="cb-next" ${heroBg}><div class="lbl">${esc(S.school || "Next scheduled test")}</div><div class="sub">No test scheduled right now</div><div class="info">New ${esc(S.school || ex.name)} sessions appear on the timetable below as soon as they are scheduled. Tap \u21bb to refresh.</div></div>`;
     else {
-      const when = `${isToday(sStart(cur)) ? "Today" : fmtD(sStart(cur))} \u00b7 ${fmtT(sStart(cur))} \u2013 ${fmtT(sEnd(cur))} \u00b7 ${cur.n_questions} questions${cur.leaderboard ? " \u00b7 \ud83c\udfc6 Leaderboard" : ""}`;
+      const lockBadge = cur.has_password ? ' \u00b7 <span class="cb-lock-pill">\ud83d\udd12 Password Protected</span>' : "";
+      const when = `${isToday(sStart(cur)) ? "Today" : fmtD(sStart(cur))} \u00b7 ${fmtT(sStart(cur))} \u2013 ${fmtT(sEnd(cur))} \u00b7 ${cur.n_questions} questions${cur.leaderboard && !cur.delay_result ? " \u00b7 \ud83c\udfc6 Leaderboard" : ""}${lockBadge}`;
       let big = "", btn = "";
-      if (ph === "before") { big = `<div class="cd" id="cbCd">${hms(sStart(cur) - now())}</div><div class="info">Set your name above and stay on this page \u2014 starts automatically at 00:00.</div>`; btn = `<button disabled style="color:${ex.dark}">Test not started yet</button>`; }
-      else if (ph === "live" && !res) { big = `<div class="cd" id="cbCd">${hms(sEnd(cur) - now())}</div><div class="info">The test is LIVE. Time left until it closes for everyone.</div>`; btn = `<button data-start="${cur.id}" style="color:${ex.dark}">Start test now</button>`; }
-      else if (ph === "live" && res) { big = `<div class="cd">${res.score} / ${res.total}</div><div class="info">${res.studentName ? esc(res.studentName) + " \u00b7 " : ""}Submitted. Corrections open until ${fmtT(sRev(cur))}.</div>`; btn = `<button data-review="${cur.id}" style="color:${ex.dark}">See corrections${cur.leaderboard ? " & leaderboard" : ""}</button>`; }
-      else if (ph === "review" && res) { big = `<div class="cd">${res.score} / ${res.total}</div><div class="info">${res.studentName ? esc(res.studentName) + " \u00b7 " : ""}Test closed. Corrections open until ${fmtT(sRev(cur))}.</div>`; btn = `<button data-review="${cur.id}" style="color:${ex.dark}">See corrections${cur.leaderboard ? " & leaderboard" : ""}</button>`; }
-      else { big = `<div class="cd">Closed</div><div class="info">You missed this test. Check the timetable below for the next subject.</div>`; }
+      if (ph === "before") {
+        big = `<div class="cd" id="cbCd">${hms(sStart(cur) - now())}</div><div class="info">${cur.has_password ? "Have your Class Password ready \u2014 opens automatically at 00:00." : "Set your name above and stay on this page \u2014 starts automatically at 00:00."}</div>`;
+        btn = `<button disabled style="color:${ex.dark}">Test not started yet</button>`;
+      } else if (ph === "live" && !res) {
+        big = `<div class="cd" id="cbCd">${hms(sEnd(cur) - now())}</div><div class="info">The test is LIVE. Time left until it closes for everyone.</div>`;
+        btn = `<button data-start="${cur.id}" style="color:${ex.dark}">${cur.has_password ? "\ud83d\udd12 Enter Password & Start Test" : "Start test now"}</button>`;
+      } else if ((ph === "live" || ph === "review") && res && res.delayed) {
+        big = `<div class="cd" style="font-size:30px">\u2705 Submitted</div><div class="info">${res.studentName ? esc(res.studentName) + " \u00b7 " : ""}Recorded on your school's result sheet. Score awaits teacher release.</div>`;
+        btn = `<button data-check-rel="${cur.id}" style="color:${ex.dark}">Check if score is released \u21bb</button>`;
+      } else if (ph === "live" && res) {
+        big = `<div class="cd">${res.score} / ${res.total}</div><div class="info">${res.studentName ? esc(res.studentName) + " \u00b7 " : ""}Submitted. Corrections open until ${fmtT(sRev(cur))}.</div>`;
+        btn = `<button data-review="${cur.id}" style="color:${ex.dark}">See corrections${cur.leaderboard ? " & leaderboard" : ""}</button>`;
+      } else if (ph === "review" && res) {
+        big = `<div class="cd">${res.score} / ${res.total}</div><div class="info">${res.studentName ? esc(res.studentName) + " \u00b7 " : ""}Test closed. Corrections open until ${fmtT(sRev(cur))}.</div>`;
+        btn = `<button data-review="${cur.id}" style="color:${ex.dark}">See corrections${cur.leaderboard ? " & leaderboard" : ""}</button>`;
+      } else {
+        big = `<div class="cd">Closed</div><div class="info">You missed this test. Check the timetable below for the next subject.</div>`;
+      }
       top = `<div class="cb-next${ph === "live" ? " live" : ""}" ${ph === "live" ? "" : heroBg}><div class="lbl">${ph === "live" ? "\ud83d\udfe2 Live now" : ph === "review" ? "Just finished" : "Next scheduled test"}${S.school ? " \u00b7 " + esc(S.school) : ""}</div><div class="sub">${esc(cur.subject)}</div><div class="info">${when}</div>${big}${btn}</div>`;
     }
     const dayStart = new Date(now()); dayStart.setHours(0, 0, 0, 0);
     const tt = sessions.filter((s) => sStart(s) >= dayStart.getTime() && sStart(s) < dayStart.getTime() + 14 * 864e5);
-    let lastDay = ""; const rows = tt.map((s) => { const d = isToday(sStart(s)) ? "Today (" + new Date(sStart(s)).toLocaleDateString([], { weekday: "short" }) + ")" : fmtD(sStart(s)); const first = d !== lastDay; lastDay = d; const p = phaseOf(s); const r = resultFor(s.id);
-      const lbIcon = s.leaderboard ? ' <span title="Leaderboard active">\ud83c\udfc6</span>' : "";
+    let lastDay = "";
+    const rows = tt.map((s) => {
+      const d = isToday(sStart(s)) ? "Today (" + new Date(sStart(s)).toLocaleDateString([], { weekday: "short" }) + ")" : fmtD(sStart(s));
+      const first = d !== lastDay; lastDay = d;
+      const p = phaseOf(s); const r = resultFor(s.id);
+      const lbIcon = s.leaderboard && !s.delay_result ? ' <span title="Leaderboard active">\ud83c\udfc6</span>' : "";
+      const lkIcon = s.has_password ? ' <span title="Password protected">\ud83d\udd12</span>' : "";
+      const scoreTxt = r ? (r.delayed ? "\u23f3 Submitted" : `${r.score}/${r.total}`) : "";
       const pill = p === "live" && !r ? `<button class="pill live cb-act" data-start="${s.id}">LIVE \u00b7 Start</button>`
-        : (p === "live" || p === "review") && r ? `<button class="pill done cb-act" data-review="${s.id}">${r.score}/${r.total} \u00b7 Review</button>`
-        : p === "over" || p === "review" ? (r ? `<i class="pill done">${r.score}/${r.total}</i>` : '<i class="pill miss">Missed</i>')
+        : (p === "live" || p === "review") && r ? `<button class="pill ${r.delayed ? "next" : "done"} cb-act" data-${r.delayed ? "check-rel" : "review"}="${s.id}">${scoreTxt}${r.delayed ? "" : " \u00b7 Review"}</button>`
+        : p === "over" || p === "review" ? (r ? `<i class="pill ${r.delayed ? "next" : "done"}">${scoreTxt}</i>` : '<i class="pill miss">Missed</i>')
         : cur && s.id === cur.id ? '<i class="pill next">Next</i>' : "";
-      return `<tr class="${isToday(sStart(s)) ? "today" : ""}"><td>${first ? d : ""}</td><td>${esc(s.subject)}${lbIcon}${pill}</td><td>${fmtT(sStart(s))}</td></tr>`; }).join("");
+      return `<tr class="${isToday(sStart(s)) ? "today" : ""}"><td>${first ? d : ""}</td><td>${esc(s.subject)}${lkIcon}${lbIcon}${pill}</td><td>${fmtT(sStart(s))}</td></tr>`;
+    }).join("");
     const my = results().list.filter((r) => r.exam === ex.id && (!ex.bySchool || (r.school || "General") === S.school));
     const lbSess = latestLeaderboardSession(sessions);
+    const isSchoolOrUniv = ex.id === "SCHOOL" || ex.id === "UNIV";
     const headTitle = ex.bySchool ? `${S.school} \u00b7 ${ex.name}` : `${ex.name} \u00b7 CBT Practice`;
     root().innerHTML = `${crumb(headTitle, ex.color)}<div class="cb-page">${candidateStripHtml(ex)}${top}${noticeHtml(ex.id, S.school)}
       ${lbSess ? `<div id="cbExamLb"></div>` : ""}
       <div class="cb-card"><h3>\ud83d\udcc5 ${S.school ? esc(S.school) + " Timetable" : "Timetable"}</h3>${rows ? `<table class="cb-tt"><tr><th>Day</th><th>Subject / Course</th><th>Time</th></tr>${rows}</table>` : '<div class="cb-muted">No upcoming tests scheduled yet. Tap \u21bb at the top to refresh.</div>'}</div>
-      <div class="cb-card cb-score"><h3>\ud83d\udcc8 Your scores this week</h3>${my.length ? my.map((r) => `<div><span>${esc(r.subject)}${r.studentName ? " (" + esc(r.studentName) + ")" : ""} \u00b7 ${fmtD(r.at)} ${fmtT(r.at)}</span><b>${r.score} / ${r.total}</b></div>`).join("") : '<div class="cb-muted">No test taken yet this week.</div>'}<div class="cb-muted" style="text-align:center;margin-top:8px">Scores are kept on this phone only and reset every Monday.</div></div></div>`;
+      <div class="cb-card cb-score"><h3>\ud83d\udcc8 Your scores this week</h3>${my.length ? my.map((r) => `<div><span>${esc(r.subject)}${r.studentName ? " (" + esc(r.studentName) + ")" : ""} \u00b7 ${fmtD(r.at)} ${fmtT(r.at)}</span><b>${r.delayed ? "\u23f3 Pending release" : `${r.score} / ${r.total}`}</b></div>`).join("") : '<div class="cb-muted">No test taken yet this week.</div>'}<div class="cb-muted" style="text-align:center;margin-top:8px">Scores are kept on this device and reset every Monday.</div></div>
+      ${isSchoolOrUniv ? `<div class="cb-card cb-partner"><h3>\ud83d\udcca Teacher / Exam Officer?</h3><div class="cb-muted">View live participant scores or download the Excel/CSV broadsheet for <b>${esc(S.school)}</b> using your Teacher PIN.</div><button class="cb-btn-sec" id="cbExamTeachBtn">Open Teacher Score Sheet (PIN) \u2192</button></div>` : ""}
+    </div>`;
     bindCommon();
     const pe = $("#cbPEdit"); if (pe) pe.onclick = () => { S.editName = true; renderExam(); const i = $("#cbPName"); if (i) i.focus(); };
     const pc = $("#cbPCancel"); if (pc) pc.onclick = () => { S.editName = false; renderExam(); };
@@ -441,8 +635,22 @@
       saveProfile(nm);
       S.editName = false; renderExam();
     };
+    const tb = $("#cbExamTeachBtn"); if (tb) tb.onclick = openTeacherPortal;
     root().querySelectorAll("[data-start]").forEach((st) => (st.onclick = () => startTest(+st.dataset.start, false)));
     root().querySelectorAll("[data-review]").forEach((rv) => (rv.onclick = () => openReview(+rv.dataset.review)));
+    root().querySelectorAll("[data-check-rel]").forEach((ck) => (ck.onclick = async () => {
+      const sid = +ck.dataset.checkRel;
+      ck.disabled = true; ck.textContent = "Checking\u2026";
+      await fetchAll(true);
+      const updated = resultFor(sid);
+      if (updated && !updated.delayed) {
+        const rv = LS.get("cbt:review:" + sid, null);
+        if (rv && !rv.delayed && now() < rv.revAt) return openReview(sid);
+      }
+      renderExam();
+      if (updated && updated.delayed) alert("Your teacher has not released scores for this assessment yet. Please check back later.");
+    }));
+    S.refreshLb = null;
     if (lbSess) {
       const drawLb = async () => {
         const box = $("#cbExamLb"); if (!box) return;
@@ -451,6 +659,7 @@
         box2.innerHTML = leaderboardHtml(rowsLb, lbSess.subject, profile().name, ex.color);
         const rf = box2.querySelector("#cbLbRef"); if (rf) rf.onclick = drawLb;
       };
+      S.refreshLb = drawLb;
       drawLb();
     }
   }
@@ -458,7 +667,7 @@
     const b = root().querySelector("[data-back]");
     if (b) b.onclick = () => {
       const ex = examMeta(S.exam);
-      if (S.view === "checkin") { S.pendingSid = null; S.view = "exam"; }
+      if (S.view === "checkin") { S.pendingSid = null; S.checkinErr = ""; S.view = "exam"; }
       else if (S.view === "schools") { S.view = "pick"; S.exam = null; S.school = null; }
       else if (S.view === "exam") { if (ex.bySchool) { S.view = "schools"; S.school = null; } else { S.view = "pick"; S.exam = null; } }
       else S.view = "exam";
@@ -466,50 +675,127 @@
     };
   }
 
-  // ---------- candidate check-in before starting (Name ONLY, nothing else) ----------
+  // ---------- candidate check-in before starting (Name + Class Password when locked) ----------
   function renderCheckin() {
     document.body.classList.remove("cbt-test");
     const s = S.sessions.find((x) => x.id === S.pendingSid);
-    if (!s || phaseOf(s) !== "live") { S.pendingSid = null; S.view = "exam"; return render(); }
+    if (!s || phaseOf(s) !== "live") { S.pendingSid = null; S.checkinErr = ""; S.view = "exam"; return render(); }
     const ex = examMeta(s.exam), p = profile();
+    const isInst = s.exam === "SCHOOL" || s.exam === "UNIV";
+    const namePh = isInst ? "e.g. Adebayo Pelumi (or Name + Class/Matric)" : "e.g. Adebayo Pelumi";
+    const savedPw = pwFor(s.id);
     root().innerHTML = `${crumb((s.school ? s.school + " \u00b7 " : "") + s.subject, ex.color)}<div class="cb-page">
       <div class="cb-card cb-cand">
-        <h3>\ud83d\udcdd Enter CBT Hall</h3>
-        <div class="cb-muted" style="margin-bottom:10px">Enter your name before starting <b>${esc(s.subject)}</b>. Time remaining: <b id="cbChkTm">${hms(sEnd(s) - now())}</b>.</div>
-        <label class="cb-lbl">Your Name</label>
-        <input id="cbChkName" class="cb-inp" type="text" maxlength="60" placeholder="e.g. Adebayo Pelumi" value="${esc(p.name)}">
-        <button class="cb-btn" style="background:${ex.color}" id="cbChkGo">Start Timed Test Now \u2192</button>
+        <h3>${s.has_password ? "\ud83d\udd12 Restricted CBT Hall" : "\ud83d\udcdd Enter CBT Hall"}</h3>
+        <div class="cb-muted" style="margin-bottom:10px">${s.has_password ? `Enter your full name and the <b>Class Password</b> from your teacher to start <b>${esc(s.subject)}</b>.` : `Enter your name before starting <b>${esc(s.subject)}</b>.`} Time remaining: <b id="cbChkTm">${hms(sEnd(s) - now())}</b>.</div>
+        ${S.checkinErr ? `<div class="cb-err" id="cbChkErr">${esc(S.checkinErr)}</div>` : `<div class="cb-err" id="cbChkErr" style="display:none"></div>`}
+        <label class="cb-lbl" for="cbChkName">Participant Full Name</label>
+        <input id="cbChkName" class="cb-inp" type="text" maxlength="60" placeholder="${esc(namePh)}" value="${esc(p.name)}">
+        ${s.has_password ? `
+          <label class="cb-lbl" for="cbChkPw">\ud83d\udd12 Class / Subject Password</label>
+          <div class="cb-pw-wrap">
+            <input id="cbChkPw" class="cb-inp" type="password" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Enter password from your teacher" value="${esc(savedPw)}">
+            <button type="button" class="cb-pw-tog" id="cbPwTog">Show</button>
+          </div>
+        ` : ""}
+        <button class="cb-btn" style="background:${ex.color}" id="cbChkGo">${s.has_password ? "Verify Password & Start Test \u2192" : "Start Timed Test Now \u2192"}</button>
       </div>
     </div>`;
     bindCommon();
-    const nameInp = $("#cbChkName"); if (nameInp && !p.name) nameInp.focus();
-    $("#cbChkGo").onclick = () => {
-      const nm = ($("#cbChkName").value || "").trim();
-      if (nm.length < 2) { alert("Please enter your name before starting."); return; }
-      saveProfile(nm);
-      const sid = S.pendingSid; S.pendingSid = null;
-      launchQuestions(sid);
+    const nameInp = $("#cbChkName");
+    const pwInp = $("#cbChkPw");
+    const errBox = $("#cbChkErr");
+    const showErr = (msg) => {
+      S.checkinErr = msg;
+      if (errBox) { errBox.textContent = msg; errBox.style.display = msg ? "block" : "none"; }
     };
+    if (nameInp && !p.name) nameInp.focus();
+    else if (pwInp && !savedPw) pwInp.focus();
+    const tog = $("#cbPwTog");
+    if (tog && pwInp) {
+      tog.onclick = () => {
+        const show = pwInp.type === "password";
+        pwInp.type = show ? "text" : "password";
+        tog.textContent = show ? "Hide" : "Show";
+      };
+    }
+    const go = () => {
+      const nm = (nameInp ? nameInp.value : "").trim();
+      if (nm.length < 2) { showErr("Please enter your full name (at least 2 letters)."); if (nameInp) nameInp.focus(); return; }
+      const pw = pwInp ? pwInp.value.trim() : "";
+      if (s.has_password && !pw) { showErr("Please enter the Class / Subject Password provided by your teacher."); if (pwInp) pwInp.focus(); return; }
+      showErr("");
+      saveProfile(nm);
+      const btn = $("#cbChkGo");
+      if (btn) { btn.disabled = true; btn.textContent = "Verifying & loading questions\u2026"; }
+      launchQuestions(s.id, pw, true);
+    };
+    $("#cbChkGo").onclick = go;
+    if (pwInp) pwInp.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    if (nameInp && !pwInp) nameInp.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
   }
 
   // ---------- the test ----------
   async function startTest(sid) {
     const s = S.sessions.find((x) => x.id === sid); if (!s || phaseOf(s) !== "live") { render(); return; }
     const p = profile();
-    if (!p.name || p.name.length < 2) {
-      S.pendingSid = sid; S.view = "checkin"; render(); window.scrollTo(0, 0);
+    if (s.has_password || !p.name || p.name.length < 2) {
+      S.pendingSid = sid; S.checkinErr = ""; S.view = "checkin"; render(); window.scrollTo(0, 0);
       return;
     }
-    return launchQuestions(sid);
+    return launchQuestions(sid, "", false);
   }
 
-  async function launchQuestions(sid) {
-    const s = S.sessions.find((x) => x.id === sid); if (!s || phaseOf(s) !== "live") { S.view = "exam"; render(); return; }
+  async function launchQuestions(sid, pw, fromCheckin) {
+    const s = S.sessions.find((x) => x.id === sid); if (!s || phaseOf(s) !== "live") { S.pendingSid = null; S.view = "exam"; render(); return; }
     const ex = examMeta(s.exam), p = profile();
-    root().innerHTML = '<div class="loading">Loading questions\u2026</div>';
+    if (!fromCheckin) root().innerHTML = '<div class="loading">Loading questions\u2026</div>';
     let qs = [];
-    try { qs = MOCK ? MOCK_QS : (await api("/cbt_questions?session_id=eq." + sid + "&select=id,topic,passage,image,question,a,b,c,d,answer,explanation&order=id")).items; } catch (e) {}
-    if (!qs.length) { root().innerHTML = `${crumb(s.subject, ex.color)}<div class="cb-page"><div class="cb-card"><h3>Questions not available</h3><div class="cb-muted">Could not load the questions yet. Check your internet connection and tap Try again.</div><button class="cb-btn" style="background:${ex.color}" data-start="${sid}">Try again</button></div></div>`; bindCommon(); root().querySelector("[data-start]").onclick = () => launchQuestions(sid); return; }
+    let delayResult = !!s.delay_result;
+    if (MOCK) {
+      if (s.has_password && String(pw || "").trim().toUpperCase() !== String(s.mock_pw || "DEMO2026").toUpperCase()) {
+        S.pendingSid = sid; S.checkinErr = "Incorrect class password. (Demo password is DEMO2026)"; S.view = "checkin"; render(); return;
+      }
+      qs = MOCK_QS;
+    } else if (s.has_password || s.delay_result) {
+      const out = await sbRpc("cbt_unlock_questions", { p_session_id: sid, p_password: pw || null });
+      if (!out || !out.ok) {
+        if (out && out.code === "BAD_PASSWORD") {
+          S.pendingSid = sid;
+          S.checkinErr = out.error || "Incorrect class password. Please check with your teacher and try again.";
+          S.view = "checkin";
+          render();
+          return;
+        }
+        S.pendingSid = null;
+        root().innerHTML = `${crumb(s.subject, ex.color)}<div class="cb-page"><div class="cb-card"><h3>Could not open test</h3><div class="cb-muted">${esc((out && out.error) || "Check your internet connection and tap Try again.")}</div><button class="cb-btn" style="background:${ex.color}" data-retry="${sid}">Try again</button></div></div>`;
+        bindCommon();
+        root().querySelector("[data-retry]").onclick = () => startTest(sid);
+        return;
+      }
+      qs = out.questions || [];
+      delayResult = !!out.delay_result;
+    } else {
+      try {
+        qs = (await api("/cbt_questions?session_id=eq." + sid + "&select=id,topic,passage,image,question,a,b,c,d,answer,explanation&order=id")).items;
+      } catch (e) {}
+      if (!qs.length) {
+        const out = await sbRpc("cbt_unlock_questions", { p_session_id: sid, p_password: pw || null });
+        if (out && out.ok && Array.isArray(out.questions)) { qs = out.questions; delayResult = !!out.delay_result; }
+      }
+    }
+
+    if (!qs.length) {
+      S.pendingSid = null;
+      root().innerHTML = `${crumb(s.subject, ex.color)}<div class="cb-page"><div class="cb-card"><h3>Questions not available</h3><div class="cb-muted">Could not load the questions yet. Check your internet connection and tap Try again.</div><button class="cb-btn" style="background:${ex.color}" data-start="${sid}">Try again</button></div></div>`;
+      bindCommon();
+      root().querySelector("[data-start]").onclick = () => startTest(sid);
+      return;
+    }
+
+    if (s.has_password && pw) rememberPw(sid, pw);
+    S.pendingSid = null; S.checkinErr = "";
+
     // pick n questions spread across topics (round-robin over shuffled topic buckets), then shuffle the order
     const n = Math.min(s.n_questions || 40, qs.length); const buckets = {}; shuffle(qs).forEach((q) => (buckets[q.topic || "General"] = buckets[q.topic || "General"] || []).push(q));
     const keys = shuffle(Object.keys(buckets)); const pick = []; let k = 0;
@@ -520,6 +806,9 @@
       school: s.school ? schoolOf(s) : null,
       subject: s.subject,
       leaderboard: !!s.leaderboard,
+      hasPassword: !!s.has_password,
+      delayResult,
+      pw: s.has_password ? (pw || pwFor(sid) || "") : "",
       studentName: p.name,
       qs: shuffle(pick),
       ans: {},
@@ -550,17 +839,34 @@
     root().querySelector("[data-submit]").onclick = () => { const left = r.qs.length - Object.keys(r.ans).length; if (confirm(left ? `You have ${left} unanswered question${left > 1 ? "s" : ""}. Submit anyway?` : "Submit your answers?")) submit(false); };
   }
   function finishRun(run, auto) {                       // score it, keep the corrections until the review window closes
-    const topics = {}; let score = 0;
-    run.qs.forEach((q) => { const tk = q.topic || "General"; const t = (topics[tk] = topics[tk] || [0, 0]); t[1]++; if (run.ans[q.id] === q.answer) { score++; t[0]++; } });
+    const delayed = !!run.delayResult;
+    const topics = {};
+    let score = 0;
+    if (!delayed) {
+      run.qs.forEach((q) => {
+        const tk = q.topic || "General";
+        const t = (topics[tk] = topics[tk] || [0, 0]);
+        t[1]++;
+        if (run.ans[q.id] === q.answer) { score++; t[0]++; }
+      });
+    }
+    const qIds = run.qs.map((q) => q.id);
+    const ansCopy = Object.assign({}, run.ans);
     const res = {
       sid: run.sid,
       exam: run.exam,
       school: run.school || null,
       subject: run.subject,
       leaderboard: !!run.leaderboard,
+      hasPassword: !!run.hasPassword,
+      delayed,
+      pw: run.pw || pwFor(run.sid) || "",
+      ansMap: ansCopy,
+      qIds,
+      ansCount: Object.keys(ansCopy).length,
       studentName: run.studentName || profile().name || "",
       at: now(),
-      score,
+      score: delayed ? null : score,
       total: run.qs.length,
       topics,
       used: Math.max(1000, Math.min(now(), run.endAt) - run.startedAt),
@@ -568,7 +874,34 @@
       uploaded: false,
     };
     saveResult(res); run.submitted = true; LS.set("cbt:run", run);
-    LS.set("cbt:review:" + run.sid, { sid: run.sid, exam: run.exam, school: run.school || null, subject: run.subject, leaderboard: !!run.leaderboard, qs: run.qs, ans: run.ans, revAt: run.revAt, res });
+    if (delayed) {
+      LS.set("cbt:review:" + run.sid, {
+        sid: run.sid,
+        exam: run.exam,
+        school: run.school || null,
+        subject: run.subject,
+        leaderboard: false,
+        delayed: true,
+        qIds,
+        ans: ansCopy,
+        pw: run.pw || pwFor(run.sid) || "",
+        revAt: run.revAt,
+        res,
+      });
+    } else {
+      LS.set("cbt:review:" + run.sid, {
+        sid: run.sid,
+        exam: run.exam,
+        school: run.school || null,
+        subject: run.subject,
+        leaderboard: !!run.leaderboard,
+        delayed: false,
+        qs: run.qs,
+        ans: ansCopy,
+        revAt: run.revAt,
+        res,
+      });
+    }
     uploadScore(res);
     return res;
   }
@@ -582,26 +915,70 @@
   }
   function openReview(sid) {
     const rv = LS.get("cbt:review:" + sid, null); const res = resultFor(sid);
-    if (!rv || now() >= rv.revAt) { if (rv) LS.del("cbt:review:" + sid); S.view = "exam"; render(); if (res) alert("The correction window for this test has closed. Your score (" + res.score + "/" + res.total + ") is kept under Your scores."); return; }
+    if (res && res.delayed) {
+      S.review = rv || { sid, exam: res.exam, school: res.school, subject: res.subject, delayed: true, revAt: now() + 600000, res };
+      S.view = "result"; render(); window.scrollTo(0, 0);
+      return;
+    }
+    if (!rv || rv.delayed || now() >= rv.revAt) {
+      if (rv && now() >= rv.revAt) LS.del("cbt:review:" + sid);
+      S.view = "exam"; render();
+      if (res) alert("The correction window for this test has closed. Your score (" + res.score + "/" + res.total + ") is kept under Your scores.");
+      return;
+    }
     S.review = rv; S.view = "result"; render(); window.scrollTo(0, 0);
   }
   async function renderResult() {
     const rv = S.review, res = resultFor(rv.sid) || rv.res, ex = examMeta(rv.exam); document.body.classList.remove("cbt-test");
-    if (res && !res.uploaded) uploadScore(res);
+    if (res && !res.uploaded) await uploadScore(res);
+    const subTag = (rv.school ? rv.school + " \u00b7 " : rv.exam + " \u00b7 ") + rv.subject;
+    const candLine = res.studentName ? `<div class="cb-res-name">\ud83d\udc64 ${esc(res.studentName)}</div>` : "";
+
+    // Delayed-release view (when a school holds scores until later)
+    if (res && res.delayed) {
+      root().innerHTML = `${crumb(subTag + " Submitted", ex.color)}<div class="cb-page">
+        <div class="cb-res" style="background:linear-gradient(135deg,${ex.dark},${ex.color})">
+          ${candLine}
+          <div class="sm">${esc(subTag)} \u00b7 ${fmtD(res.at)} ${fmtT(res.at)}${res.auto ? " \u00b7 auto-submitted" : ""}</div>
+          <div class="big" style="font-size:34px;margin:10px 0">\u2705 Submitted</div>
+          <div class="sm">${typeof res.ansCount === "number" ? `${res.ansCount} of ${res.total} answered \u00b7 ` : ""}Time used ${hms(res.used)}</div>
+        </div>
+        <div class="cb-card cb-focus">
+          <h3>\u23f3 Score Pending Teacher Release</h3>
+          <p>Your answers and score have been securely recorded on your school's result spreadsheet. Your teacher has set scores to be released after grading closes.</p>
+          <button class="cb-btn" style="background:${ex.color}" id="cbCheckRelBtn">Check if Score is Released \u21bb</button>
+        </div>
+        <button class="cb-btn-sec" data-back="1">Back to ${esc(rv.school || ex.name)}</button>
+      </div>`;
+      root().querySelectorAll("[data-back]").forEach((b) => (b.onclick = () => { S.review = null; S.view = "exam"; S.exam = rv.exam; S.school = rv.school || null; render(); window.scrollTo(0, 0); }));
+      const ck = $("#cbCheckRelBtn");
+      if (ck) ck.onclick = async () => {
+        ck.disabled = true; ck.textContent = "Checking\u2026";
+        await fetchAll(true);
+        const updated = resultFor(rv.sid);
+        if (updated && !updated.delayed) {
+          const freshRv = LS.get("cbt:review:" + rv.sid, null);
+          if (freshRv && !freshRv.delayed && now() < freshRv.revAt) { S.review = freshRv; return renderResult(); }
+          S.review = null; S.view = "exam"; return render();
+        }
+        ck.disabled = false; ck.textContent = "Check if Score is Released \u21bb";
+        alert("Your teacher has not released scores yet. Please check back later.");
+      };
+      return;
+    }
+
     const tips = await tipsFor(rv.exam, rv.subject); if (S.view !== "result") return;
-    const tl = Object.entries(res.topics).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]);
+    const tl = Object.entries(res.topics || {}).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]);
     const weak = tl.filter(([, v]) => v[0] / v[1] < 0.5).slice(0, 3);
     const pct = Math.round((res.score / res.total) * 100);
     const adEvery = 10, hasNative = typeof nativeFeed !== "undefined" && nativeFeed;
-    const subTag = (rv.school ? rv.school + " \u00b7 " : rv.exam + " \u00b7 ") + rv.subject;
-    const candLine = res.studentName ? `<div class="cb-res-name">\ud83d\udc64 ${esc(res.studentName)}</div>` : "";
     root().innerHTML = `${crumb(subTag + " Result", ex.color)}<div class="cb-page">
       <div class="cb-res" style="background:linear-gradient(135deg,${ex.dark},${ex.color})">${candLine}<div class="sm">${esc(subTag)} \u00b7 ${fmtD(res.at)} ${fmtT(res.at)}${res.auto ? " \u00b7 auto-submitted" : ""}</div><div class="big">${res.score} / ${res.total}</div><div class="sm">${pct}% \u00b7 ${res.total - res.score} wrong \u00b7 Time used ${hms(res.used)}</div></div>
       ${rv.leaderboard ? `<div id="cbResLb"></div>` : ""}
-      <div class="cb-card"><h3>\ud83d\udcca Topic breakdown</h3><div class="cb-topics">${tl.map(([t, v]) => `<span class="${v[0] / v[1] < 0.5 ? "weak" : "ok"}">${esc(t)} ${v[0]}/${v[1]} ${v[0] / v[1] < 0.5 ? "\u26a0\ufe0f" : "\u2705"}</span>`).join("")}</div></div>
+      ${tl.length ? `<div class="cb-card"><h3>\ud83d\udcca Topic breakdown</h3><div class="cb-topics">${tl.map(([t, v]) => `<span class="${v[0] / v[1] < 0.5 ? "weak" : "ok"}">${esc(t)} ${v[0]}/${v[1]} ${v[0] / v[1] < 0.5 ? "\u26a0\ufe0f" : "\u2705"}</span>`).join("")}</div></div>` : ""}
       ${weak.length ? `<div class="cb-card cb-focus"><h3>\ud83d\udca1 Focus on this before the next test</h3>${weak.map(([t, v]) => `<p><b>${esc(t)}</b> \u2014 you missed ${v[1] - v[0]} of ${v[1]}. ${esc(tips[t] || "Revise this topic from your notes/textbook and practise more questions on it.")}</p>`).join("")}</div>` : `<div class="cb-card cb-focus"><h3>\ud83c\udf89 Well done</h3><p>You scored 50% or more in every topic. Keep practising daily to stay sharp.</p></div>`}
       <div class="cb-muted" style="margin:4px 2px 10px">Review \u2014 your answer and the correct option for every question. Closes at <b>${fmtT(rv.revAt)}</b> (<span id="cbRv">${hms(rv.revAt - now())}</span>).</div>
-      ${rv.qs.map((q, i) => { const my = rv.ans[q.id]; const ok = my === q.answer;
+      ${(rv.qs || []).map((q, i) => { const my = (rv.ans || {})[q.id]; const ok = my === q.answer;
         const ad = hasNative && i > 0 && i % adEvery === 0 ? `<div class="cb-card ad-slot"><capacitor-admob-native feed-id="list" slot-key="cbt-ad-${rv.sid}-${i}" style="display:block;height:300px"></capacitor-admob-native></div>` : "";
         return `${ad}<div class="cb-rev"><div class="tag ${ok ? "ok" : "no"}">${ok ? "\u2713" : "\u2717"} Question ${i + 1} \u2014 ${ok ? "Correct" : my ? "Wrong" : "Not answered"} \u00b7 <i>${esc(q.topic || "General")}</i></div>${q.passage ? `<div class="cb-passage small">${esc(q.passage)}</div>` : ""}<p class="q">${esc(q.question)}</p>${q.image ? `<div class="cb-fig">${/^\s*<svg/i.test(q.image) ? q.image : `<img src="${esc(q.image)}" alt="">`}</div>` : ""}
           ${LET.map((L) => `<div class="o${L === q.answer ? " right" : ""}${my === L && !ok ? " wrong" : ""}">${L}. ${esc(q[L.toLowerCase()])}${L === q.answer ? " \u2713" + (ok ? "" : " correct") : ""}${my === L && !ok ? " \u2014 your answer" : ""}</div>`).join("")}
@@ -609,6 +986,7 @@
       <div class="cb-note">Corrections disappear when the review closes. Your score and topic breakdown stay under "Your scores this week".</div>
       <button class="cb-btn" style="background:${ex.color}" data-back="1">Back to ${esc(rv.school || ex.name)}</button></div>`;
     root().querySelectorAll("[data-back]").forEach((b) => (b.onclick = () => { S.review = null; S.view = "exam"; S.exam = rv.exam; S.school = rv.school || null; render(); window.scrollTo(0, 0); }));
+    S.refreshLb = null;
     if (rv.leaderboard) {
       const drawResLb = async () => {
         const box = $("#cbResLb"); if (!box) return;
@@ -617,7 +995,9 @@
         box2.innerHTML = leaderboardHtml(rowsLb, rv.subject, res.studentName, ex.color);
         const rf = box2.querySelector("#cbLbRef"); if (rf) rf.onclick = drawResLb;
       };
+      S.refreshLb = drawResLb;
       drawResLb();
+      setTimeout(() => { if (S.view === "result" && S.review && S.review.sid === rv.sid) drawResLb(); }, 3500);
     }
   }
 
@@ -628,25 +1008,26 @@
       const run = LS.get("cbt:run", null);
       if (run && !run.submitted && now() >= run.endAt) {                     // time up -> auto-submit (even if the user is on another page)
         if (S.run && state.tab === "cbt" && S.view === "test") { submit(true); return; }
-        finishRun(run, true); LS.del("cbt:run"); S.run = null; if (typeof showToast === "function") showToast("\ud83d\udcdd CBT", "Time is up \u2014 your " + run.subject + " test was submitted. Open CBT Practice to see your corrections.", 9000);
+        finishRun(run, true); LS.del("cbt:run"); S.run = null; if (typeof showToast === "function") showToast("\ud83d\udcdd CBT", "Time is up \u2014 your " + run.subject + " test was submitted. Open CBT Practice to see your result.", 9000);
       }
       if (state.tab !== "cbt") return;
       if (S.view === "test" && S.run) { const t = $("#cbTm"); if (t) t.textContent = hms(S.run.endAt - now()); return; }
       if (S.view === "checkin" && S.pendingSid) {
         const s = S.sessions.find((x) => x.id === S.pendingSid);
-        if (!s || phaseOf(s) !== "live") { S.pendingSid = null; S.view = "exam"; render(); return; }
+        if (!s || phaseOf(s) !== "live") { S.pendingSid = null; S.checkinErr = ""; S.view = "exam"; render(); return; }
         const t = $("#cbChkTm"); if (t) t.textContent = hms(sEnd(s) - now()); return;
       }
-      if (S.view === "result" && S.review) { const t = $("#cbRv"); if (t) t.textContent = hms(S.review.revAt - now()); if (now() >= S.review.revAt) { LS.del("cbt:review:" + S.review.sid); S.review = null; S.view = "exam"; render(); } return; }
+      if (S.view === "result" && S.review && !S.review.delayed) { const t = $("#cbRv"); if (t) t.textContent = hms(S.review.revAt - now()); if (now() >= S.review.revAt) { LS.del("cbt:review:" + S.review.sid); S.review = null; S.view = "exam"; render(); } return; }
       if (S.view === "exam" && S.exam) {
         const cur = currentSession(S.exam, S.school); const cd = $("#cbCd");
         if (cur && phaseOf(cur) === "before") { if (cd) cd.textContent = hms(sStart(cur) - now()); if (sStart(cur) - now() <= 0) render(); }
-        else if (cur && phaseOf(cur) === "live" && !resultFor(cur.id)) { if (cd) cd.textContent = hms(sEnd(cur) - now()); if (!document.hidden && !S.editName && cur._autoStarted !== true && now() - sStart(cur) < 3000) { cur._autoStarted = true; startTest(cur.id, true); } }  // auto-start at the exact start time
+        else if (cur && phaseOf(cur) === "live" && !resultFor(cur.id)) { if (cd) cd.textContent = hms(sEnd(cur) - now()); if (!document.hidden && !S.editName && cur._autoStarted !== true && now() - sStart(cur) < 3000) { cur._autoStarted = true; startTest(cur.id, true); } }  // auto-start (or open password screen) at the exact start time
         else if (cur && phaseOf(cur) === "live" && resultFor(cur.id)) { /* submitted: nothing to count */ }
         else if (cur && (phaseOf(cur) === "review" || phaseOf(cur) === "over") && cd) render();
         if (!cur && cd) render();
       }
     }, 1000);
+    setInterval(() => { if (state.tab === "cbt" && !document.hidden && (S.view === "exam" || S.view === "result") && typeof S.refreshLb === "function") S.refreshLb(); }, 25000);  // live Top 3 Tree updates for audience
     setInterval(() => { if (state.tab === "cbt" && S.view !== "test" && S.view !== "checkin") fetchAll(true).then(() => { if (S.view !== "test" && S.view !== "checkin") render(); }); }, 5 * 60000);  // refresh the timetable every 5 min
   }
 
@@ -699,13 +1080,13 @@
   function mock() {
     const t0 = now() - 30000;
     S.sessions = [
-      { id: 1, exam: "JAMB", school: null, subject: "Mathematics", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8, leaderboard: true },
-      { id: 2, exam: "WAEC", school: null, subject: "English Language", starts_at: new Date(t0).toISOString(), duration_min: 35, review_min: 30, n_questions: 8, leaderboard: true },
-      { id: 3, exam: "NECO", school: null, subject: "Biology", starts_at: new Date(t0).toISOString(), duration_min: 35, review_min: 30, n_questions: 8, leaderboard: false },
-      { id: 4, exam: "POST_UTME", school: "University of Ibadan (UI)", subject: "UI Post-UTME General Screening", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8, leaderboard: true },
-      { id: 5, exam: "POST_UTME", school: "University of Lagos (UNILAG)", subject: "UNILAG Post-UTME Practice", starts_at: new Date(t0 + 3600000).toISOString(), duration_min: 30, review_min: 30, n_questions: 40, leaderboard: false },
-      { id: 6, exam: "UNIV", school: "University of Ibadan (UI)", subject: "GES 101 \u2014 Use of English", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8, leaderboard: false },
-      { id: 7, exam: "SCHOOL", school: "International School Ibadan (ISI)", subject: "SS3 Mathematics Continuous Assessment", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8, leaderboard: false },
+      { id: 1, exam: "JAMB", school: null, subject: "Mathematics", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8, leaderboard: true, has_password: false, delay_result: false },
+      { id: 2, exam: "WAEC", school: null, subject: "English Language", starts_at: new Date(t0).toISOString(), duration_min: 35, review_min: 30, n_questions: 8, leaderboard: true, has_password: false, delay_result: false },
+      { id: 3, exam: "NECO", school: null, subject: "Biology", starts_at: new Date(t0).toISOString(), duration_min: 35, review_min: 30, n_questions: 8, leaderboard: false, has_password: false, delay_result: false },
+      { id: 4, exam: "POST_UTME", school: "University of Ibadan (UI)", subject: "UI Post-UTME General Screening", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8, leaderboard: true, has_password: false, delay_result: false },
+      { id: 5, exam: "POST_UTME", school: "University of Lagos (UNILAG)", subject: "UNILAG Post-UTME Practice", starts_at: new Date(t0 + 3600000).toISOString(), duration_min: 30, review_min: 30, n_questions: 40, leaderboard: false, has_password: false, delay_result: false },
+      { id: 6, exam: "UNIV", school: "University of Ibadan (UI)", subject: "GES 101 \u2014 Use of English", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8, leaderboard: false, has_password: true, mock_pw: "DEMO2026", delay_result: false },
+      { id: 7, exam: "SCHOOL", school: "International School Ibadan (ISI)", subject: "SS3 Mathematics Continuous Assessment", starts_at: new Date(t0).toISOString(), duration_min: 30, review_min: 30, n_questions: 8, leaderboard: false, has_password: true, mock_pw: "DEMO2026", delay_result: false },
     ];
     S.notices = [
       { exam: null, school: null, body: "Free CBT practice runs daily across JAMB, WAEC, NECO, Post-UTME, University CBT and School CBT." },

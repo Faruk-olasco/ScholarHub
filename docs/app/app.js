@@ -374,6 +374,7 @@ async function load(reset = true) {
   if (reset) { state.offset = 0; state.items = []; $("#list").innerHTML = '<div class="loading">Loading opportunities\u2026</div>'; }
   if (reset && state.tab === "all") loadAnnouncement();
   if (state.tab === "cbt") { if (window.CBT) await CBT.show(); return; }   // CBT Practice page is drawn by cbt.js
+  if (state.tab === "forum") { if (window.FORUM) await FORUM.show(); return; } // Student Forum is drawn by forum.js
   if (state.tab === "saved") { state.items = Object.values(savedItems); state.total = state.items.length; render(); return; }
   if (state.tab === "plan") { renderPlan(); return; }
   if (isNewsTab()) { await loadNews(seq); return; }
@@ -493,8 +494,9 @@ function openNewsDetail(i) {
 function setMode() {
   document.body.classList.toggle("mode-news", isNewsTab());
   document.body.classList.toggle("mode-cbt", state.tab === "cbt"); if (state.tab !== "cbt") document.body.classList.remove("cbt-test");
-  document.querySelectorAll(".hubbtn").forEach((b) => b.classList.toggle("on", (state.tab === "news" && b.id === "newsBtn") || (state.tab === "tech" && b.id === "techBtn") || (state.tab === "jobs" && b.id === "jobsBtn") || (state.tab === "cbt" && b.id === "cbtBtn") || (!isNewsTab() && state.tab !== "cbt" && b.id === "schBtn")));
-  if (state.tab === "jobs" || state.tab === "cbt") document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on")); // Jobs / CBT have no bottom tab
+  document.body.classList.toggle("mode-forum", state.tab === "forum");
+  document.querySelectorAll(".hubbtn").forEach((b) => b.classList.toggle("on", (state.tab === "news" && b.id === "newsBtn") || (state.tab === "tech" && b.id === "techBtn") || (state.tab === "jobs" && b.id === "jobsBtn") || (state.tab === "cbt" && b.id === "cbtBtn") || (state.tab === "forum" && b.id === "forumBtn") || (!isNewsTab() && state.tab !== "cbt" && state.tab !== "forum" && b.id === "schBtn")));
+  if (state.tab === "jobs" || state.tab === "cbt" || state.tab === "forum") document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on")); // Jobs / CBT / Forum have no bottom tab
   const jk = $("#jobKindBar"); if (jk) jk.classList.toggle("hidden", state.tab !== "jobs");
   const q = $("#q"); if (q) q.placeholder = state.tab === "news" ? "Search school news, e.g. UNILAG admission list\u2026" : state.tab === "tech" ? "Search tech updates, e.g. AI, Starlink\u2026" : state.tab === "jobs" ? "Search jobs, e.g. graduate trainee, Lagos, remote\u2026" : "Search scholarships, e.g. PhD Canada\u2026";
 }
@@ -808,6 +810,7 @@ async function refresh() {
   const b = $("#refreshBtn"); if (b) b.classList.add("spin");
   Object.keys(localStorage).filter((k) => k.startsWith("cache:")).forEach((k) => localStorage.removeItem(k));
   if (window.CBT && CBT.invalidate) CBT.invalidate();
+  if (window.FORUM && FORUM.invalidate) FORUM.invalidate();
   await load(); if (b) b.classList.remove("spin"); window.scrollTo(0, 0);
 }
 if ($("#refreshBtn")) $("#refreshBtn").onclick = refresh;
@@ -823,6 +826,7 @@ if ($("#techBtn")) $("#techBtn").onclick = () => document.querySelector('.tabs [
 if ($("#jobKind")) $("#jobKind").onchange = () => { state.jobKind = $("#jobKind").value; load(); window.scrollTo(0, 0); }; // category change: plain reload, no ad
 if ($("#jobsBtn")) $("#jobsBtn").onclick = () => { if (state.tab === "jobs") return; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "jobs"; setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(); };
 if ($("#cbtBtn")) $("#cbtBtn").onclick = () => { if (state.tab === "cbt") return; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "cbt"; setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(); }; // CBT Practice (section switch = same rule as the other hub buttons)
+if ($("#forumBtn")) $("#forumBtn").onclick = () => { if (state.tab === "forum") return; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "forum"; setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(); }; // Student Forum
 $("#filtersBtn").onclick = () => $("#sheet").classList.remove("hidden");
 $("#apply").onclick = () => { state.level = $("#fLevel").value; state.funding = $("#fFunding").value; state.tier = $("#fTier").value; state.country = $("#fCountry").value.trim(); state.added = +($("#fAdded").value || 0); state.dlFrom = $("#fFrom").value; state.dlTo = $("#fTo").value; state.expired = $("#fExpired").checked ? 1 : 0; $("#sheet").classList.add("hidden"); load(); };
 $("#clear").onclick = () => { ["fLevel", "fFunding", "fTier", "fAdded", "fFrom", "fTo"].forEach((id) => ($("#" + id).value = "")); $("#fCountry").value = ""; $("#fExpired").checked = false; };
@@ -890,7 +894,28 @@ async function init() {
   const startId = idFromUrl(location.href);
   if (startId) setTimeout(() => openById(startId), 300);
   if (CapApp && CapApp.addListener) {
-    const openFromUrl = (u) => { let q; try { q = new URL(u).searchParams; } catch (e) { return; } if (q.get("s")) openById(q.get("s")); else if (q.get("n")) openNewsById(q.get("n")); }; // share links (?s=) and push-card taps (scholarhub://open?s= / ?n=)
+    const openFromUrl = (u) => {
+      let uObj, q;
+      try { uObj = new URL(u); q = uObj.searchParams; } catch (e) { return; }
+      if (uObj.pathname && uObj.pathname.indexOf("/results") === 0) { openUrl(u); return; }
+      if (q.get("s")) openById(q.get("s"));
+      else if (q.get("n")) openNewsById(q.get("n"));
+      else if (q.get("forum") && window.FORUM && FORUM.openTopic) {
+        FORUM.openTopic(+q.get("forum"));
+        state.tab = "forum";
+        document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on"));
+        setMode(); load();
+      } else if (q.get("cbt") && window.CBT && CBT.open) {
+        CBT.open(q.get("cbt").toUpperCase(), q.get("school") || "");
+        state.tab = "cbt";
+        document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on"));
+        setMode(); load();
+      } else if (q.get("tab") === "forum" || q.get("tab") === "cbt") {
+        state.tab = q.get("tab");
+        document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on"));
+        setMode(); load();
+      }
+    }; // share links (?s=, ?n=, ?forum=, ?cbt=) and push-card taps
     CapApp.addListener("appUrlOpen", (ev) => openFromUrl(ev.url));
     try { CapApp.getLaunchUrl().then((r) => { if (r && r.url) openFromUrl(r.url); }).catch(() => {}); } catch (e) {}
   }

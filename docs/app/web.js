@@ -4,13 +4,16 @@
 
   function detectAndroid() {
     const ua = navigator.userAgent || "";
-    if (/googlebot|bingbot|crawler|spider|lighthouse/i.test(ua)) return false;
+    if (/mediapartners|adsbot|google-inspectiontool|googleother|googlebot|bingbot|crawler|spider|lighthouse|headlesschrome/i.test(ua)) return false;
     if (/Android/i.test(ua)) return true;
     if (navigator.userAgentData && /Android/i.test(navigator.userAgentData.platform || "")) return true;
     if (/Linux (armv|aarch64)/i.test(navigator.platform || "") && navigator.maxTouchPoints > 0) return true;
     return false;
   }
-  const isAndroidWeb = !isNative && detectAndroid();
+  const qp = new URLSearchParams(location.search);
+  const directCbtExam = (qp.get("cbt") || "").toUpperCase();
+  const isDirectSchoolCbt = directCbtExam === "SCHOOL" || directCbtExam === "UNIV";
+  const isAndroidWeb = !isNative && detectAndroid() && !isDirectSchoolCbt;
 
   function redirectToPlay(ev) {
     if (ev) {
@@ -40,6 +43,8 @@
       ".cb-cand",
       ".cb-btn",
       ".cb-test",
+      ".fm-tcard",
+      "#fmNewBtn",
       "[data-tab='saved']",
       "[data-tab='plan']",
       "[data-dnav='saved']",
@@ -66,7 +71,7 @@
   function syncNavUI() {
     if (typeof state === "undefined") return;
     if (listEl) {
-      const multiCol = state.tab !== "cbt" && state.tab !== "plan";
+      const multiCol = state.tab !== "cbt" && state.tab !== "plan" && state.tab !== "forum";
       listEl.classList.toggle("grid-ok", multiCol);
     }
     document.querySelectorAll("[data-dnav]").forEach((btn) => {
@@ -84,6 +89,17 @@
     if (target === "jobs") {
       const jb = document.getElementById("jobsBtn");
       if (jb) jb.click();
+    } else if (target === "forum") {
+      if (!isAndroidWeb && extra.topicId && window.FORUM && FORUM.openTopic) {
+        FORUM.openTopic(extra.topicId);
+        state.tab = "forum";
+        document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on"));
+        if (typeof setMode === "function") setMode();
+        if (typeof load === "function") load();
+      } else {
+        const fb = document.getElementById("forumBtn");
+        if (fb) fb.click();
+      }
     } else if (target === "cbt") {
       if (!isAndroidWeb && extra.exam && window.CBT && CBT.open) {
         CBT.open(extra.exam, extra.school || "");
@@ -155,15 +171,17 @@
   syncNavUI();
 
   // Apply URL parameters (?tab=..., ?n=..., ?cbt=..., ?s=...)
-  const qp = new URLSearchParams(location.search);
   if (isAndroidWeb && (qp.get("s") || qp.get("n"))) {
     redirectToPlay();
     return;
   }
   const initTab = qp.get("tab");
   const initCbt = qp.get("cbt");
+  const initForum = qp.get("forum");
   const initN = qp.get("n");
-  if (initCbt) {
+  if (initForum) {
+    setTimeout(() => switchWebSection("forum", { topicId: +initForum }), 120);
+  } else if (initCbt) {
     setTimeout(() => switchWebSection("cbt", { exam: initCbt.toUpperCase(), school: qp.get("school") || "" }), 120);
   } else if (initTab) {
     setTimeout(() => switchWebSection(initTab), 80);

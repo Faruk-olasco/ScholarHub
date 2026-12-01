@@ -14,8 +14,8 @@
 <link rel="icon" type="image/png" href="../icon.png">
 <link rel="apple-touch-icon" href="../icon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="app.css?v=156">
-<link rel="stylesheet" href="web.css?v=156">
+<link rel="stylesheet" href="app.css?v=160">
+<link rel="stylesheet" href="web.css?v=160">
 </head>
 <body>
 <div id="ptr">↓ Pull to refresh</div>
@@ -39,6 +39,7 @@
       <button type="button" data-dnav="tech">Tech</button>
       <button type="button" data-dnav="jobs">Jobs</button>
       <button type="button" data-dnav="cbt" class="dnav-cbt">📝 Free CBT</button>
+      <button type="button" data-dnav="forum" class="dnav-forum">💬 Forum</button>
       <button type="button" data-dnav="saved">★ Saved</button>
       <button type="button" data-dnav="plan">My Plan</button>
     </nav>
@@ -61,6 +62,7 @@
       <button id="techBtn" class="hubbtn tech">💻 Tech Updates</button>
       <button id="jobsBtn" class="hubbtn jobs">💼 Jobs</button>
       <button id="cbtBtn" class="hubbtn cbt">📝 Free CBT Practice · JAMB · WAEC · NECO · Schools</button>
+      <button id="forumBtn" class="hubbtn forum">💬 Student Forum · Create Topics &amp; Contribute</button>
     </div>
 
     <div class="search">
@@ -87,9 +89,13 @@
     <div><strong>Scholar<span style="color:#38bdf8">Hub</span></strong> · Global Scholarships, Nigerian School News, Tech, Jobs &amp; Free CBT Practice</div>
     <div class="pf-links">
       <a href="../index.html">Home</a>
-      <a href="https://play.google.com/store/apps/details?id=com.scholarhub.app" target="_blank" rel="noopener">Android App</a>
+      <a href="../results/index.html">Teacher Score Sheet</a>
+      <a href="../guides/index.html">Student Guides</a>
+      <a href="../about.html">About Us</a>
+      <a href="../terms.html">Terms of Use</a>
       <a href="../privacy.html">Privacy Policy</a>
-      <a href="/cdn-cgi/l/email-protection#9cfaeefdf2fff3eceef5f2fff5ecf0f9addcfbf1fdf5f0b2fff3f1">Contact</a>
+      <a href="../contact.html">Contact</a>
+      <a href="https://play.google.com/store/apps/details?id=com.scholarhub.app" target="_blank" rel="noopener">Android App</a>
     </div>
   </div>
 </footer>
@@ -158,10 +164,11 @@
   <button id="alertsBtn" class="c-bell"><i>🔔</i>Alerts</button>
 </nav>
 
-<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script src="config.js?v=156"></script>
-<script src="app.js?v=156"></script>
-<script src="cbt.js?v=156"></script>
-<script src="web.js?v=156"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6208030d80995f6',t:'MTc5NTk0MzY1MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6208030d80995f6',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script src="config.js?v=160"></script>
+<script src="app.js?v=160"></script>
+<script src="cbt.js?v=160"></script>
+<script src="forum.js?v=160"></script>
+<script src="web.js?v=160"></script>
+<script src="../cookie.js" defer></script>
 </body>
 </html>

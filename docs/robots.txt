@@ -1,3 +1,15 @@
+User-agent: Mediapartners-Google
+Allow: /
+
+User-agent: AdsBot-Google
+Allow: /
+
+User-agent: Googlebot
+Allow: /
+Disallow: /results/
+
 User-agent: *
 Allow: /
+Disallow: /results/
+
 Sitemap: https://scholarhub.smartaiintel.com/sitemap.xml

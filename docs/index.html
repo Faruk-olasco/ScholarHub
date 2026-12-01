@@ -311,7 +311,9 @@ a{color:inherit}
 .feed-tab:hover{border-color:#94a3b8;color:var(--ink)}
 .feed-tab.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 .feed-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.guides-home-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
 @media(max-width:920px){.feed-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:680px){.guides-home-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.feed-grid{grid-template-columns:1fr}}
 .fcard{
   background:#fff;border:1px solid var(--line);border-radius:16px;
@@ -461,10 +463,11 @@ footer{
     <div class="nav-links">
       <a href="app/index.html?tab=all">Scholarships</a>
       <a href="app/index.html?tab=news">School News</a>
-      <a href="app/index.html?tab=tech">Tech</a>
       <a href="app/index.html?tab=jobs">Jobs</a>
       <a href="app/index.html?tab=cbt" class="cbt-nav">📝 Free CBT</a>
-      <a href="#for-schools">For Schools</a>
+      <a href="app/index.html?tab=forum">💬 Forum</a>
+      <a href="guides/index.html">Guides</a>
+      <a href="about.html">About</a>
     </div>
     <div class="nav-actions">
       <a class="nav-web" href="app/index.html">🌐 <span>Web Portal</span></a>
@@ -513,7 +516,7 @@ footer{
     <!-- Interactive App Preview Mockup -->
     <div class="phone-wrap">
       <div class="phone" aria-label="Interactive ScholarHub App Preview">
-        <div class="ph-status"><span>9:41</span><span>ScholarHub v1.5.5 · 100%</span></div>
+        <div class="ph-status"><span>9:41</span><span>ScholarHub v1.5.6 · 100%</span></div>
         <div class="ph-top">
           <div class="ph-brand">
             <b>🎓 Scholar<span>Hub</span></b>
@@ -678,28 +681,84 @@ footer{
       <div class="inst-grid">
         <div>
           <span class="eyebrow amber">For Lecturers, HODs, Principals &amp; Schools</span>
-          <h2>Host Timed CBT Tests for Your University or Secondary School — Free</h2>
-          <p>Because ScholarHub runs on both Android and any Web Browser (iPhone, iPad, Windows, Mac), 100% of your class can sit for your scheduled test simultaneously — no student is ever left out because of their device.</p>
+          <h2>Host Password-Protected CBT Tests &amp; Download Class Score Sheets</h2>
+          <p>Set multi-subject assessments for your class with a private <b>Student Password</b> and receive a <b>Teacher PIN</b> to view live participant names, scores, grades, print PDF broadsheets, or export Excel/CSV spreadsheets — across Android, iPhone, iPad, and computers.</p>
           <div class="cta-row">
-            <a class="btn-wa wa-partner" href="https://chat.whatsapp.com/DhVUXvIO8GZBoWsCw4IR0t" target="_blank" rel="noopener">Host a Test via WhatsApp ↗</a>
-            <a class="btn-sec" href="/cdn-cgi/l/email-protection#a0c6d2c1cec3cfd0d2c9cec3c9d0ccc591e0c7cdc1c9cc8ec3cfcd9fd3d5c2cac5c3d49de9ced3d4c9d4d5d4c9cfce859290e3e2f4859290f4c5d3d4859290cfce859290f3c3c8cfccc1d2e8d5c2">Email <span class="__cf_email__" data-cfemail="3f594d5e515c504f4d56515c564f535a0e7f58525e5653115c5052">[email&#160;protected]</span></a>
+            <a class="btn-wa wa-partner" href="https://chat.whatsapp.com/DhVUXvIO8GZBoWsCw4IR0t" target="_blank" rel="noopener">Book School CBT on WhatsApp ↗</a>
+            <a class="btn-sec" href="results/index.html">📊 Teacher Score Sheet (PIN) →</a>
+            <a class="btn-sec" href="mailto:francoprinciple1@gmail.com?subject=Institution%20CBT%20Test%20on%20ScholarHub">Email Us</a>
           </div>
         </div>
         <div class="inst-steps">
           <div class="istep">
-            <b>1. Strictly Separated by School Name</b>
-            <span>Your students select your exact University or Secondary School card — tests from different institutions never mix.</span>
+            <b>1. Separated by School + Class Password</b>
+            <span>Each school gets its own dedicated folder and private Class Password so only your students can open your tests.</span>
           </div>
           <div class="istep">
-            <b>2. Works on Android, iPhone &amp; Laptop</b>
-            <span>Students with Android use the Play Store app; students on iPhone or PC take the exact same test on the dedicated Web Portal.</span>
+            <b>2. Works on Android, iPhone &amp; Computers</b>
+            <span>Every student enters their Full Name and takes the timed test simultaneously on their phone, tablet, or computer.</span>
           </div>
           <div class="istep">
-            <b>3. Server-Synced Timing &amp; Instant Grading</b>
-            <span>Exams open and auto-submit at your exact scheduled minute across all devices, with shuffled options and optional Top 10 Leaderboards.</span>
+            <b>3. Teacher PIN Spreadsheet &amp; Score Control</b>
+            <span>Students see instant scores &amp; corrections (or hold scores to release later), while teachers download the full Excel/CSV broadsheet via PIN.</span>
           </div>
         </div>
       </div>
+    </div>
+  </div>
+</section>
+
+<!-- Student Guides & Exam Preparation Library (Original Static Editorial Content) -->
+<section class="sec" id="guides">
+  <div class="container">
+    <div class="sec-hd">
+      <span class="eyebrow">Original Study &amp; Career Playbooks</span>
+      <h2>Student Guides &amp; Exam Preparation Library</h2>
+      <p>Step-by-step guides written by the ScholarHub editorial team to help you craft winning scholarship essays, master timed CBT exams, navigate Nigerian university admissions, and build ATS-ready CVs.</p>
+    </div>
+
+    <div class="guides-home-grid">
+      <a class="fcard" href="guides/fully-funded-scholarships-guide.html">
+        <div>
+          <div class="fcard-top"><span class="fpill green">Study Abroad &amp; Bursaries</span></div>
+          <h3>Complete Guide to Winning Fully Funded Scholarships Worldwide</h3>
+          <p>How to structure a winning Statement of Purpose, format an academic CV, secure strong recommendation letters, cold-email professors, and avoid scholarship scams.</p>
+        </div>
+        <div class="fcard-ft"><span>10 min read · Undergrad &amp; Postgrad</span><b>Read Guide →</b></div>
+      </a>
+
+      <a class="fcard" href="guides/jamb-waec-neco-cbt-mastery.html">
+        <div>
+          <div class="fcard-top"><span class="fpill">JAMB · WAEC · NECO</span></div>
+          <h3>How to Score 300+ in JAMB UTME &amp; Excel in WAEC / NECO CBT Exams</h3>
+          <p>Proven two-pass exam-hall time management, high-frequency syllabus topics across Science, Commercial &amp; Arts streams, and a Mistake-Book system.</p>
+        </div>
+        <div class="fcard-ft"><span>9 min read · CBT Strategy</span><b>Read Guide →</b></div>
+      </a>
+
+      <a class="fcard" href="guides/post-utme-admission-guide.html">
+        <div>
+          <div class="fcard-top"><span class="fpill amber">University Admissions</span></div>
+          <h3>Nigerian University Post-UTME &amp; JAMB CAPS Admission Guide</h3>
+          <p>How federal and state universities compute aggregate scores, single-sitting O'Level rules, mandatory JAMB CAPS uploads, and physical clearance checklists.</p>
+        </div>
+        <div class="fcard-ft"><span>8 min read · Admission Guide</span><b>Read Guide →</b></div>
+      </a>
+
+      <a class="fcard" href="guides/graduate-trainee-nysc-cv-guide.html">
+        <div>
+          <div class="fcard-top"><span class="fpill green">Early Careers</span></div>
+          <h3>Graduate Trainee, Internship &amp; NYSC Job Application Playbook</h3>
+          <p>Build a clean 1-page ATS-friendly CV, pass Dragnet/SHL numerical and verbal aptitude tests, and stand out in assessment-centre interviews.</p>
+        </div>
+        <div class="fcard-ft"><span>9 min read · Career Playbook</span><b>Read Guide →</b></div>
+      </a>
+    </div>
+
+    <div class="feed-cta">
+      <a class="btn-play" href="guides/index.html" style="background:#0f2552">
+        <div><small>Explore All Articles</small>Open Full Student Guides Library →</div>
+      </a>
     </div>
   </div>
 </section>
@@ -760,21 +819,24 @@ footer{
       </div>
       <div class="foot-links">
         <a href="app/index.html">Web Portal</a>
-        <a href="https://play.google.com/store/apps/details?id=com.scholarhub.app" rel="noopener">Google Play</a>
+        <a href="results/index.html">Teacher Score Sheet</a>
+        <a href="guides/index.html">Student Guides</a>
         <a href="app/index.html?tab=cbt">CBT Practice</a>
-        <a href="#for-schools">For Schools</a>
+        <a href="about.html">About Us</a>
+        <a href="terms.html">Terms of Use</a>
         <a href="privacy.html">Privacy Policy</a>
-        <a href="/cdn-cgi/l/email-protection#c6a0b4a7a8a5a9b6b4afa8a5afb6aaa3f786a1aba7afaae8a5a9ab">Contact</a>
+        <a href="contact.html">Contact</a>
+        <a href="https://play.google.com/store/apps/details?id=com.scholarhub.app" rel="noopener">Google Play</a>
       </div>
     </div>
     <div class="disclaimer-bar">
       <p style="margin:0 0 6px"><strong>Independent Platform Disclaimer:</strong> ScholarHub is an independent educational and opportunity-discovery platform and is not affiliated with, endorsed by, or an official portal of JAMB, WAEC, NECO, NUC, any government agency, or any scholarship provider. Always verify scholarship and job details on the linked official publisher website.</p>
-      <p style="margin:0">© <span id="yr"></span> ScholarHub · Contact: <a href="/cdn-cgi/l/email-protection#422430232c212d32302b2c212b322e277302252f232b2e6c212d2f" style="color:#cbd5e1"><span class="__cf_email__" data-cfemail="244256454a474b54564d4a474d54484115644349454d480a474b49">[email&#160;protected]</span></a> · Google Play is a trademark of Google LLC.</p>
+      <p style="margin:0">© <span id="yr"></span> ScholarHub · Contact: <a href="mailto:francoprinciple1@gmail.com" style="color:#cbd5e1">francoprinciple1@gmail.com</a> · Google Play is a trademark of Google LLC.</p>
     </div>
   </div>
 </footer>
 
-<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script>
+<script>
 document.getElementById("yr").textContent = new Date().getFullYear();
 
 const SUPABASE_URL = "https://bmoicxrcyxbssgkfzahu.supabase.co";
@@ -784,7 +846,7 @@ const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 function detectAndroid() {
   const ua = navigator.userAgent || "";
-  if (/googlebot|bingbot|crawler|spider|lighthouse/i.test(ua)) return false;
+  if (/mediapartners|adsbot|google-inspectiontool|googleother|googlebot|bingbot|crawler|spider|lighthouse|headlesschrome/i.test(ua)) return false;
   if (/Android/i.test(ua)) return true;
   if (navigator.userAgentData && /Android/i.test(navigator.userAgentData.platform || "")) return true;
   if (/Linux (armv|aarch64)/i.test(navigator.platform || "") && navigator.maxTouchPoints > 0) return true;
@@ -828,13 +890,31 @@ const PH_VIEWS = {
       <div class="ph-tags"><i>Maths</i><i>Economics</i><i>Gov</i><i>Physics</i></div>
     </div>`,
   lb: `
-    <div style="font-size:12px;font-weight:800;color:#0f172a;margin:2px 2px 8px">🏆 Top 10 Leaderboard · Use of English</div>
-    <div class="ph-lb-row top"><span>🥇 Adebayo Pelumi</span><span>38/40 · 14m</span></div>
-    <div class="ph-lb-row"><span>🥈 Chidinma Okafor</span><span>37/40 · 16m</span></div>
-    <div class="ph-lb-row"><span>🥉 Ibrahim Musa</span><span>37/40 · 18m</span></div>
+    <div style="font-size:12px;font-weight:800;color:#0f172a;margin:2px 2px 6px;text-align:center">🎉 🏆 Champions Tree · Use of English</div>
+    <div style="display:flex;justify-content:center">
+      <div style="width:66%;background:linear-gradient(180deg,#fffbeb,#fef3c7);border:1.5px solid #f59e0b;border-radius:11px;padding:7px 8px;text-align:center">
+        <div style="font-size:10px;font-weight:900;color:#92400e">👑 1st Champion</div>
+        <div style="font-size:12.5px;font-weight:800;color:#0f172a">Adebayo Pelumi</div>
+        <div style="font-size:11.5px;font-weight:900;color:#b45309">38/40 · ⏱ 14m</div>
+      </div>
+    </div>
+    <div style="width:2px;height:8px;background:#94a3b8;margin:0 auto"></div>
+    <div style="width:52%;height:8px;margin:0 auto;border-top:2px solid #94a3b8;border-left:2px solid #94a3b8;border-right:2px solid #c2410c;border-radius:6px 6px 0 0"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:7px">
+      <div style="background:#f8fafc;border:1.5px solid #94a3b8;border-radius:10px;padding:6px;text-align:center">
+        <div style="font-size:10px;font-weight:800;color:#475569">🥈 2nd Place</div>
+        <div style="font-size:11.5px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Chidinma Okafor</div>
+        <div style="font-size:11px;font-weight:800;color:#334155">37/40 · 16m</div>
+      </div>
+      <div style="background:#fff7ed;border:1.5px solid #ea580c;border-radius:10px;padding:6px;text-align:center">
+        <div style="font-size:10px;font-weight:800;color:#9a3412">🥉 3rd Place</div>
+        <div style="font-size:11.5px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Ibrahim Musa</div>
+        <div style="font-size:11px;font-weight:800;color:#9a3412">37/40 · 18m</div>
+      </div>
+    </div>
     <div class="ph-lb-row"><span>4. Zainab Lawal</span><span>36/40 · 15m</span></div>
-    <div class="ph-lb-row" style="margin-bottom:6px"><span>5. Oluwaseun Adeyemi</span><span>35/40 · 17m</span></div>
-    <div style="font-size:11px;color:#64748b;text-align:center">Shared live across Android &amp; Web · Wipes after 16h</div>`
+    <div class="ph-lb-row" style="margin-bottom:5px"><span>5. Oluwaseun Adeyemi</span><span>35/40 · 17m</span></div>
+    <div style="font-size:10.5px;color:#64748b;text-align:center">Live Top 3 Tree + Celebration across Android &amp; Web</div>`
 };
 function setPhoneTab(k) {
   document.querySelectorAll("[data-phtab]").forEach((b) => b.classList.toggle("on", b.dataset.phtab === k));
@@ -1023,6 +1103,6 @@ sbGet("/app_settings?select=key,value").then(({ rows }) => {
   }
 }).catch(() => {});
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6207f8d992295f6',t:'MTc5NTk0MzYyNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6207f8d992295f6',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script src="cookie.js" defer></script>
 </body>
 </html>
