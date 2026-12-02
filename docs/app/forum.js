@@ -14,6 +14,7 @@
     { id: "exams",        name: "JAMB / WAEC / Post-UTME", icon: "\ud83d\udcdd", color: "#166534" },
     { id: "campus",       name: "Campus Gist",           icon: "\ud83c\udfeb", color: "#0f766e" },
     { id: "jobs_tech",    name: "Jobs, NYSC & Tech",     icon: "\ud83d\udcbc", color: "#be185d" },
+    { id: "lifestyle",    name: "Lifestyle & Wellness",  icon: "\ud83c\udf3f", color: "#059669" },
     { id: "sports",       name: "Sports",                icon: "\u26bd",       color: "#b45309" },
     { id: "general",      name: "General Lounge",        icon: "\ud83d\udcac", color: "#4f46e5" },
   ];
@@ -123,6 +124,7 @@
     { id: -1, board: "general", title: "Welcome to ScholarHub Forum! Introduce Yourself, Your School or Dream Goal", body: "Welcome to the ScholarHub Community Lounge! Whether you are preparing for JAMB/WAEC, studying at a Nigerian university/polytechnic, hunting for fully funded scholarships abroad, or serving in NYSC \u2014 drop a quick hello below!", author_name: "ScholarHub_Mod", author_tag: "u_official", pinned: true, likes_count: 12, replies_count: 2, last_author: "Chidinma_UNILAG", created_at: new Date(Date.now() - 3600000).toISOString(), last_post_at: new Date(Date.now() - 900000).toISOString() },
     { id: -2, board: "exams", title: "JAMB 2026 Novel \"The Lekki Headmaster\" \u2014 Key Characters & Questions Thread", body: "Let's share the trickiest questions and memorable scenes from Kabir Alabi Garba's \"The Lekki Headmaster\" (Mr. Bepo Adewale, Stardom Schools, Mrs. Ibidun Gloss, Seri, Badagry Slave Museum, and the airport ending).", author_name: "UTME_300Plus", author_tag: "u_seed0003", pinned: false, likes_count: 9, replies_count: 1, last_author: "Musa_ABU", created_at: new Date(Date.now() - 7200000).toISOString(), last_post_at: new Date(Date.now() - 1800000).toISOString() },
     { id: -3, board: "scholarships", title: "Documents You Should Have Scanned & Ready Before Any Fully Funded Scholarship Opens", body: "Having your academic CV, unofficial transcript, international passport data page, and 2 academic referees ready ahead of time saves weeks of panic. Ask any SOP or cold-email question here!", author_name: "GradScholar_NG", author_tag: "u_seed0005", pinned: false, likes_count: 15, replies_count: 1, last_author: "Zainab_OAU", created_at: new Date(Date.now() - 10800000).toISOString(), last_post_at: new Date(Date.now() - 2400000).toISOString() },
+    { id: -4, board: "lifestyle", title: "Student Lifestyle & Daily Balance: Rest, Budget Meals, Fitness & Staying Productive", body: "Juggling lectures, night study, and daily routines takes smart habits. Share your favorite quick student meals, workout routines, sleep schedules, and productivity tips!", author_name: "Tolu_Lifestyle", author_tag: "u_seed0010", pinned: false, likes_count: 8, replies_count: 1, last_author: "Ada_Fitness", created_at: new Date(Date.now() - 14400000).toISOString(), last_post_at: new Date(Date.now() - 3000000).toISOString() },
   ];
 
   const S = {
