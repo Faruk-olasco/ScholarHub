@@ -283,7 +283,8 @@ async function initNativeAds() {
     const sync = async () => { const open = [...sheets].some((x) => !x.classList.contains("hidden")); if (open && !paused) { paused = true; try { await nativeFeed.pause(); } catch (e) {} } else if (!open && paused) { paused = false; try { nativeFeed.resume(); } catch (e) {} } };
     new MutationObserver(sync).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["class"] });
     document.addEventListener("visibilitychange", sync);
-    if (state.items.length) { if (isNewsTab()) renderNews(); else render(); } // slots become live
+    if (state.tab === "forum" && window.FORUM && FORUM.renderIfIdle) FORUM.renderIfIdle();
+    else if (state.items.length) { if (isNewsTab()) renderNews(); else render(); } // slots become live
   } catch (e) { console.warn("native ads", e); nativeFeed = null; }
   initDetailAd();
 }

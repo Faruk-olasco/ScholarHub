@@ -7,6 +7,7 @@
 
   const FSB_BASE = () => ((window.FORUM_SUPABASE_URL || window.SUPABASE_URL || "").replace(/\/$/, ""));
   const FSB_KEY = () => (window.FORUM_SUPABASE_ANON_KEY || window.SUPABASE_ANON_KEY || "");
+  const fmNativeSlot = (key) => (typeof nativeFeed !== "undefined" && nativeFeed ? `<div class="fm-card ad-slot"><capacitor-admob-native feed-id="list" slot-key="fm-${esc(key)}" style="display:block;height:300px"></capacitor-admob-native></div>` : "");
 
   const BOARDS = [
     { id: "all",          name: "Front Page",            icon: "\ud83d\udd25", color: "#6d28d9" },
@@ -215,11 +216,12 @@
       </div>
 
       <div class="fm-list">
-        ${list.length ? list.map((t) => {
+        ${list.length ? list.map((t, idx) => {
           const b = boardMeta(t.board);
           const hot = (t.replies_count || 0) >= 5;
           const preview = String(t.body || "").replace(/\s+/g, " ").trim().slice(0, 125);
-          return `<article class="fm-tcard${t.pinned ? " pinned" : ""}" data-tid="${t.id}">
+          const ad = idx > 0 && idx % 4 === 0 ? fmNativeSlot("list-" + S.board + "-" + t.id) : "";
+          return `${ad}<article class="fm-tcard${t.pinned ? " pinned" : ""}" data-tid="${t.id}">
             <div class="fm-tmeta-top">
               ${t.pinned ? '<span class="fm-pill pin">\ud83d\udccc Pinned</span>' : ""}
               ${hot ? '<span class="fm-pill hot">\ud83d\udd25 Hot</span>' : ""}
@@ -262,7 +264,10 @@
       btn.onclick = () => { S.board = btn.dataset.board; renderList(); };
     });
     root().querySelectorAll("[data-tid]").forEach((card) => {
-      card.onclick = () => openThread(+card.dataset.tid, false);
+      card.onclick = () => {
+        try { if (typeof maybeInterstitial === "function") maybeInterstitial(); } catch (e) {}
+        openThread(+card.dataset.tid, false);
+      };
     });
   }
 
@@ -442,6 +447,8 @@
         </div>
       </article>
 
+      ${fmNativeSlot("op-" + t.id)}
+
       <div class="fm-rep-hd">
         <span>\ud83d\udcac Contributions (${visibleReplies.length}${S.curReplies.length >= 80 ? " \u00b7 Thread Full" : ""})</span>
         ${hiddenByMute ? `<button type="button" class="fm-unblk-link" id="fmThreadUnmute">${hiddenByMute} muted hidden \u00b7 Unmute</button>` : ""}
@@ -452,7 +459,8 @@
           const rNum = idx + 2;
           const rKey = "r:" + r.id;
           const isOp = r.author_tag && r.author_tag === t.author_tag;
-          return `<div class="fm-rep" id="fmRep${rNum}">
+          const repAd = idx > 0 && idx % 6 === 0 ? fmNativeSlot("rep-" + t.id + "-" + r.id) : "";
+          return `${repAd}<div class="fm-rep" id="fmRep${rNum}">
             <div class="fm-author-bar">
               <span><b class="fm-rnum">#${rNum}</b> \u00b7 <b>@${esc(r.author_name)}</b>${isOp ? ' <i class="fm-op-tag">OP</i>' : ""}</span>
               <span>${timeAgo(r.created_at)}</span>
@@ -609,6 +617,11 @@
   window.FORUM = {
     show,
     invalidate: () => { S.loaded = false; },
+    renderIfIdle: () => {
+      const a = document.activeElement;
+      if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT")) return;
+      if (S.view !== "new") render();
+    },
     openTopic: (tid) => {
       S.curTid = +tid;
       S.view = "thread";

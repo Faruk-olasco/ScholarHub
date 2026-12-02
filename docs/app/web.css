@@ -293,18 +293,15 @@ main#list { padding: 0; }
   }
 }
 
-/* AdSense / Infolinks / Ad-Network Exam & UGC Safety: never show overlays or auto-ads during an active timed exam or inside unmoderated UGC threads */
+/* AdSense / Infolinks / Ad-Network Exam Safety: never show overlays or auto-ads during an active timed exam */
 body.cbt-test #shCookieBar,
 body.cbt-fullscreen #shCookieBar,
 body.cbt-test .adsbygoogle,
 body.cbt-fullscreen .adsbygoogle,
-body.mode-forum .adsbygoogle,
 body.cbt-test div[id^="IL_"],
 body.cbt-fullscreen div[id^="IL_"],
-body.mode-forum div[id^="IL_"],
 body.cbt-test .IL_BASE,
-body.cbt-fullscreen .IL_BASE,
-body.mode-forum .IL_BASE {
+body.cbt-fullscreen .IL_BASE {
   display: none !important;
 }
 
