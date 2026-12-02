@@ -16,7 +16,15 @@ const CapApp = Cap && Cap.Plugins && Cap.Plugins.App;
 const FCM = Cap && Cap.Plugins && Cap.Plugins.FirebaseMessaging;      // "new scholarships" push (topic-based, no tokens stored by us)
 const LocalNotif = Cap && Cap.Plugins && Cap.Plugins.LocalNotifications; // deadline reminders, scheduled on the phone
 const SHARE_BASE = (window.SHARE_URL || "").replace(/\/$/, "");
-const shareLink = (i) => (SHARE_BASE ? SHARE_BASE + (i._sec ? "/?n=" + encodeURIComponent((i._sec === "jobs" ? "jobs" : i._sec === "tech" ? "tech_news" : "school_news") + ":" + i.id) : "/?s=" + encodeURIComponent(i.id)) : i.url); // opens the item inside the app (verified app link) or the preview page
+function shareLink(i) {
+  const base = SHARE_BASE || location.origin;
+  if (!i || i.id === undefined || i.id === null) return (i && i.url) || base;
+  if (i._sec) {
+    const table = i._sec === "jobs" ? "jobs" : i._sec === "tech" ? "tech_news" : "school_news";
+    return `${base}/share/n/${table}/${encodeURIComponent(i.id)}`;
+  }
+  return `${base}/share/s/${encodeURIComponent(i.id)}`;
+}
 
 async function openUrl(url) {
   if (!url) return;
@@ -127,37 +135,115 @@ function detailsHtml(i) {
   return h ? h + '<div class="muted" style="font-size:12px;margin-top:8px">Organised from the listing page \u2013 always confirm on the official site.</div>' : "";
 }
 const longDate = (d) => { try { return new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); } catch (e) { return d; } };
-async function shareText(i) {
-  // WhatsApp-style post: bold headings, one emoji bullet per line, the ScholarHub link last (the chat app draws the card from the link)
+function shareText(i) {
   const kind = detailsOf(i), link = shareLink(i);
-  if (!kind) return link;
-  const d = await loadDetails(i), isJob = kind === "jobs";
-  const lines = [(isJob ? "\ud83d\udcbc " : "\ud83c\udf93 ") + "*" + i.title + "*", ""];
-  for (const [key, label, bullet] of DETAIL_SECTIONS[kind]) {
-    if (!SHARE_SECTIONS[kind].includes(key) || !Array.isArray(d[key]) || !d[key].length) continue;
-    lines.push("*" + label.replace(/^\S+\s/, "") + ":*");
-    for (const b of d[key].slice(0, 5)) lines.push(bullet + " " + (b.length > 160 ? b.slice(0, 157).replace(/\s+\S*$/, "") + "\u2026" : b));
-    lines.push("");
+  const d = i.details || {};
+  const lines = ["*" + String(i.title || "ScholarHub update") + "*"];
+  if (i._sec === "jobs") {
+    if (i.company) lines.push("\ud83d\udcbc " + i.company);
+    if (i.location) lines.push("\ud83d\udccd " + i.location);
+  } else if (i._sec) {
+    if (i.school) lines.push("\ud83c\udfeb " + i.school);
+    if (i.source) lines.push("\ud83d\udd17 " + i.source);
+  } else {
+    if (i.funding) lines.push("\ud83c\udf93 " + i.funding);
+    if (i.regions || i.countries) lines.push("\ud83c\udf0d " + [i.regions, i.countries].filter(Boolean).join(" \u00b7 "));
   }
-  if (i.deadline) { const days = Math.round((new Date(i.deadline) - new Date().setHours(0, 0, 0, 0)) / 864e5); lines.push("*" + (isJob ? "Closes" : "Deadline") + ":*", "\ud83d\udcc5 " + longDate(i.deadline) + (days > 1 ? " (" + days + " days left)" : days === 1 ? " (tomorrow)" : days === 0 ? " (today)" : ""), ""); }
-  else lines.push("*" + (isJob ? "Closes" : "Deadline") + ":*", "\ud83d\udfe2 Open \u2014 apply now", "");
-  lines.push("*Apply Now \ud83d\udd17:*", link, "", "Shared from the ScholarHub app");
+  if (i.summary) lines.push("", String(i.summary).slice(0, 260));
+  if (kind) {
+    for (const [key, label, bullet] of DETAIL_SECTIONS[kind]) {
+      if (!SHARE_SECTIONS[kind].includes(key) || !Array.isArray(d[key]) || !d[key].length) continue;
+      lines.push("", "*" + label.replace(/^\S+\s/, "") + ":*");
+      for (const b of d[key].slice(0, 3)) lines.push(bullet + " " + (String(b).length > 140 ? String(b).slice(0, 137).replace(/\s+\S*$/, "") + "\u2026" : b));
+    }
+  }
+  if (i.deadline) lines.push("", "\ud83d\udcc5 " + (kind === "jobs" ? "Closes" : "Deadline") + ": " + longDate(i.deadline));
+  lines.push("", "Explore on ScholarHub \ud83d\udd17", link);
   return lines.join("\n");
 }
+
+function closeWebShareDialog(overlay) {
+  if (!overlay) return;
+  document.removeEventListener("keydown", overlay._escHandler);
+  overlay.remove();
+}
+
+function showWebShareDialog(payload) {
+  const prior = document.getElementById("shShareOverlay");
+  if (prior) prior.remove();
+  const { title, text, url } = payload;
+  const cleanText = String(text || title || "").replace(url, "").trim();
+  const waText = String(text || title || "") + (String(text || "").includes(url) ? "" : "\n" + url);
+  const choices = [
+    { name: "WhatsApp", icon: "\ud83d\udcac", href: "https://wa.me/?text=" + encodeURIComponent(waText) },
+    { name: "Telegram", icon: "\u2708\ufe0f", href: "https://t.me/share/url?url=" + encodeURIComponent(url) + "&text=" + encodeURIComponent(cleanText) },
+    { name: "Facebook", icon: "\ud83d\udc64", href: "https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(url) },
+    { name: "X / Twitter", icon: "\ud835\udd4f", href: "https://twitter.com/intent/tweet?text=" + encodeURIComponent(cleanText) + "&url=" + encodeURIComponent(url) },
+    { name: "Email", icon: "\u2709\ufe0f", href: "mailto:?subject=" + encodeURIComponent(title || "ScholarHub") + "&body=" + encodeURIComponent(text || url), mail: true },
+  ];
+  const overlay = document.createElement("div");
+  overlay.id = "shShareOverlay";
+  overlay.className = "sh-share-overlay";
+  overlay.innerHTML = `<section class="sh-share-dialog" role="dialog" aria-modal="true" aria-labelledby="shShareTitle"><button type="button" class="sh-share-close" aria-label="Close">\u00d7</button><div class="sh-share-kicker">SCHOLARHUB SHARE</div><h2 id="shShareTitle">${esc(title || "Share this update")}</h2><p>Choose where to share this link. The preview card is included when the destination supports it.</p><div class="sh-share-grid">${choices.map((c, i) => `<a class="sh-share-choice" href="${esc(c.href)}" ${c.mail ? "" : 'target="_blank" rel="noopener noreferrer"'}><span class="sh-share-icon">${i === 3 ? "X" : c.icon}</span><b>${esc(c.name)}</b></a>`).join("")}<button type="button" class="sh-share-choice copy" id="shCopyShareLink"><span class="sh-share-icon">\ud83d\udd17</span><b>Copy link</b></button></div><div class="sh-share-url" title="${esc(url)}">${esc(url)}</div></section>`;
+  const close = () => closeWebShareDialog(overlay);
+  overlay.onclick = (event) => { if (event.target === overlay) close(); };
+  overlay.querySelector(".sh-share-close").onclick = close;
+  overlay.querySelectorAll(".sh-share-choice[href]").forEach((a) => a.addEventListener("click", () => setTimeout(close, 150)));
+  overlay.querySelector("#shCopyShareLink").onclick = async () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(url);
+      else throw new Error("clipboard unavailable");
+      close(); alert("ScholarHub link copied. Paste it into your channel or message.");
+    } catch (e) {
+      close(); prompt("Copy this ScholarHub link:", url);
+    }
+  };
+  overlay._escHandler = (event) => { if (event.key === "Escape") close(); };
+  document.addEventListener("keydown", overlay._escHandler);
+  document.body.appendChild(overlay);
+  overlay.querySelector(".sh-share-close").focus();
+}
+
+async function shareWithFallback(payload) {
+  const title = payload.title || "ScholarHub";
+  const text = payload.text || payload.url || "";
+  try {
+    if (isNative && Share && Share.share) {
+      await Share.share({ title, text, dialogTitle: "Share" });
+      return true;
+    }
+  } catch (e) {
+    if (/cancel|abort/i.test(String(e && (e.message || e.code || e.name || e)))) return false;
+  }
+  try {
+    if (navigator.share) {
+      await navigator.share({ title, text });
+      return true;
+    }
+  } catch (e) {
+    if (e && e.name === "AbortError") return false;
+  }
+  showWebShareDialog({ title, text, url: payload.url || "" });
+  return false;
+}
+
+window.ScholarHubShare = { share: shareWithFallback };
+
 let shareBusy = false;
 async function shareItem(i) {
-  if (shareBusy) return; shareBusy = true;
-  // Text + smart link only (no attached picture): WhatsApp, Telegram, X and Facebook then draw the big
-  // tweet-style preview card themselves from the link (title, description and picture come from the site).
-  const title = i.title, dialogTitle = "Share";
-  let text = shareLink(i);
+  if (shareBusy) return;
+  shareBusy = true;
+  const title = i.title || "ScholarHub update";
+  const url = shareLink(i);
+  const text = shareText(i);
+  // Start the share-card upload in the background, then invoke the browser share API immediately
+  // while the original tap still counts as a user gesture. The preview Worker has image fallbacks.
+  uploadCard(i).catch((e) => console.warn("share card upload", e));
   try {
-    // draw + upload the preview card and fetch the organised details together (best effort, max 8 s)
-    try { const [, t] = await Promise.race([Promise.all([uploadCard(i), shareText(i)]), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000))]); text = t; } catch (e) { console.warn("card", e); try { text = await shareText(i); } catch (e2) {} }
-    try { if (Share && Share.share) return await Share.share({ title, text, dialogTitle }); } catch (e) { if (/cancel/i.test(String(e && (e.message || e.code || e)))) return; }
-    try { if (navigator.share) return await navigator.share({ title, text }); } catch (e) { if (/abort/i.test(String(e))) return; }
-    try { await navigator.clipboard.writeText(text); alert("Copied"); } catch (e) { prompt("Copy", text); }
-  } finally { shareBusy = false; }
+    await shareWithFallback({ title, text, url });
+  } finally {
+    shareBusy = false;
+  }
 }
 // Deep link: open a specific scholarship by id (from a shared link)
 async function openById(id) {

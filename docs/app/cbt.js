@@ -405,6 +405,99 @@
     return active.length ? active[active.length - 1] : null;
   }
 
+  function cbtShareUrl(s) {
+    return `https://scholarhub.smartaiintel.com/share/cbt/${encodeURIComponent(s.id)}`;
+  }
+  function cbtShareWhen(s) {
+    const date = new Date(s.starts_at);
+    if (!Number.isFinite(date.getTime())) return "Scheduled CBT practice";
+    try {
+      const day = new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(date);
+      const time = new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", hour: "numeric", minute: "2-digit" }).format(date);
+      return `${day} · ${time} WAT`;
+    } catch (e) { return date.toISOString(); }
+  }
+  function cbtShareText(s) {
+    const ex = examMeta(s.exam);
+    return [
+      `📝 ${s.subject} — ${ex.name}`,
+      s.school ? `🏫 ${s.school}` : "",
+      `📅 ${cbtShareWhen(s)}`,
+      `⏱ ${s.n_questions} questions · ${s.duration_min} minutes`,
+      s.leaderboard && !s.delay_result ? "🏆 Leaderboard available" : "",
+      s.has_password ? "🔒 Password required (not included in this share)" : "",
+      "Join the practice on ScholarHub:",
+      cbtShareUrl(s),
+    ].filter(Boolean).join("\n");
+  }
+  function drawCbtShareCard(s) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200; canvas.height = 630;
+    const x = canvas.getContext("2d");
+    if (!x) return "";
+    const ex = examMeta(s.exam);
+    const bg = x.createLinearGradient(0, 0, 1200, 630);
+    bg.addColorStop(0, ex.dark || "#0b1a3a"); bg.addColorStop(1, ex.color || "#0284c7");
+    x.fillStyle = bg; x.fillRect(0, 0, 1200, 630);
+    x.fillStyle = "rgba(255,255,255,.07)"; x.beginPath(); x.arc(1080, 100, 260, 0, Math.PI * 2); x.fill();
+    x.fillStyle = "rgba(255,255,255,.05)"; x.beginPath(); x.arc(1040, 580, 180, 0, Math.PI * 2); x.fill();
+    const rr = (X, Y, W, H, R, color) => { x.beginPath(); x.moveTo(X + R, Y); x.arcTo(X + W, Y, X + W, Y + H, R); x.arcTo(X + W, Y + H, X, Y + H, R); x.arcTo(X, Y + H, X, Y, R); x.arcTo(X, Y, X + W, Y, R); x.closePath(); x.fillStyle = color; x.fill(); };
+    x.fillStyle = "#ffffff"; x.font = "800 30px system-ui, sans-serif"; x.fillText("🎓 ScholarHub", 64, 70);
+    rr(64, 102, 306, 44, 22, "rgba(255,255,255,.16)");
+    x.fillStyle = "#ffffff"; x.font = "800 18px system-ui, sans-serif"; x.fillText("SCHEDULED CBT PRACTICE", 84, 131);
+    x.fillStyle = "rgba(255,255,255,.94)"; x.font = "800 54px system-ui, sans-serif";
+    const title = String(s.subject || "CBT Practice");
+    const words = title.split(/\s+/); const lines = []; let line = "";
+    for (const word of words) { const next = line ? line + " " + word : word; if (x.measureText(next).width > 780 && line) { lines.push(line); line = word; if (lines.length >= 2) break; } else line = next; }
+    if (lines.length < 2 && line) lines.push(line);
+    if (words.join(" ") !== lines.join(" ")) lines[lines.length - 1] = lines[lines.length - 1].replace(/\s*\S*$/, "…");
+    let y = 226; for (const ln of lines.slice(0, 2)) { x.fillText(ln, 64, y, 780); y += 68; }
+    x.fillStyle = "rgba(255,255,255,.82)"; x.font = "600 27px system-ui, sans-serif";
+    const sub = `${ex.name}${s.school ? " · " + s.school : ""}`;
+    x.fillText(sub.length > 66 ? sub.slice(0, 63) + "…" : sub, 66, y + 4, 780);
+    const chips = [cbtShareWhen(s), `${s.n_questions} QUESTIONS`, `${s.duration_min} MINUTES`];
+    if (s.leaderboard && !s.delay_result) chips.push("🏆 LEADERBOARD");
+    if (s.has_password) chips.push("🔒 PASSWORD REQUIRED");
+    let cx = 64, cy = Math.max(410, y + 70);
+    x.font = "700 19px system-ui, sans-serif";
+    for (const label of chips) {
+      const width = Math.min(360, x.measureText(label).width + 34);
+      if (cx + width > 1136) { cx = 64; cy += 56; }
+      rr(cx, cy, width, 42, 21, "rgba(255,255,255,.16)");
+      x.fillStyle = "#ffffff"; x.fillText(label, cx + 17, cy + 27, width - 32);
+      cx += width + 12;
+    }
+    x.fillStyle = "rgba(255,255,255,.72)"; x.font = "600 18px system-ui, sans-serif";
+    x.fillText("Practice on scholarhub.smartaiintel.com", 64, 590);
+    x.fillStyle = "rgba(255,255,255,.16)"; x.beginPath(); x.arc(1042, 325, 112, 0, Math.PI * 2); x.fill();
+    x.fillStyle = "#ffffff"; x.font = "900 124px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(ex.letter || "S", 1042, 325); x.textAlign = "left"; x.textBaseline = "alphabetic";
+    try { return canvas.toDataURL("image/png"); } catch (e) { return ""; }
+  }
+  async function uploadCbtShareCard(s, dataUrl) {
+    if (!dataUrl || !window.SUPABASE_URL || !window.SUPABASE_ANON_KEY) return;
+    const blob = await (await fetch(dataUrl)).blob();
+    const base = String(window.SUPABASE_URL).replace(/\/$/, "");
+    const url = `${base}/storage/v1/object/cards/cbt/${encodeURIComponent(s.id)}.png`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { apikey: window.SUPABASE_ANON_KEY, Authorization: "Bearer " + window.SUPABASE_ANON_KEY, "Content-Type": "image/png", "x-upsert": "true" },
+      body: blob,
+    });
+    if (!response.ok) throw new Error(`CBT preview upload failed (${response.status}).`);
+  }
+  function shareCbtSession(s) {
+    if (!s) return;
+    const title = `${s.subject} — ${examMeta(s.exam).name}`;
+    const url = cbtShareUrl(s);
+    const text = cbtShareText(s);
+    const poster = drawCbtShareCard(s);
+    const upload = poster ? uploadCbtShareCard(s, poster).catch((e) => console.warn("CBT share card", e)) : Promise.resolve();
+    const share = window.ScholarHubShare && window.ScholarHubShare.share
+      ? window.ScholarHubShare.share({ title, text, url })
+      : (navigator.share ? navigator.share({ title, text }).catch((e) => { if (!e || e.name !== "AbortError") prompt("Copy CBT share link:", url); }) : Promise.resolve(prompt("Copy CBT share link:", url)));
+    Promise.allSettled([upload, share]);
+  }
+
   function schoolsFor(ex) {
     const map = new Map();
     examSessions(ex).forEach((s) => {
@@ -614,7 +707,7 @@
         : (p === "live" || p === "review") && r ? `<button class="pill ${r.delayed ? "next" : "done"} cb-act" data-${r.delayed ? "check-rel" : "review"}="${s.id}">${scoreTxt}${r.delayed ? "" : " \u00b7 Review"}</button>`
         : p === "over" || p === "review" ? (r ? `<i class="pill ${r.delayed ? "next" : "done"}">${scoreTxt}</i>` : '<i class="pill miss">Missed</i>')
         : cur && s.id === cur.id ? '<i class="pill next">Next</i>' : "";
-      return `<tr class="${isToday(sStart(s)) ? "today" : ""}"><td>${first ? d : ""}</td><td>${esc(s.subject)}${lkIcon}${lbIcon}${pill}</td><td>${fmtT(sStart(s))}</td></tr>`;
+      return `<tr class="${isToday(sStart(s)) ? "today" : ""}"><td>${first ? d : ""}</td><td>${esc(s.subject)}${lkIcon}${lbIcon}${pill}<button type="button" class="cb-share-btn" data-share-cbt="${esc(s.id)}" aria-label="Share ${esc(s.subject)} CBT session">↗ Share</button></td><td>${fmtT(sStart(s))}</td></tr>`;
     }).join("");
     const my = results().list.filter((r) => r.exam === ex.id && (!ex.bySchool || (r.school || "General") === S.school));
     const lbSess = latestLeaderboardSession(sessions);
@@ -627,6 +720,13 @@
       ${isSchoolOrUniv ? `<div class="cb-card cb-partner"><h3>\ud83d\udcca Teacher / Exam Officer?</h3><div class="cb-muted">View live participant scores or download the Excel/CSV broadsheet for <b>${esc(S.school)}</b> using your Teacher PIN.</div><button class="cb-btn-sec" id="cbExamTeachBtn">Open Teacher Score Sheet (PIN) \u2192</button></div>` : ""}
     </div>`;
     bindCommon();
+    root().querySelectorAll("[data-share-cbt]").forEach((btn) => {
+      btn.onclick = (event) => {
+        event.preventDefault(); event.stopPropagation();
+        const session = S.sessions.find((item) => String(item.id) === String(btn.dataset.shareCbt));
+        if (session) shareCbtSession(session);
+      };
+    });
     const pe = $("#cbPEdit"); if (pe) pe.onclick = () => { S.editName = true; renderExam(); const i = $("#cbPName"); if (i) i.focus(); };
     const pc = $("#cbPCancel"); if (pc) pc.onclick = () => { S.editName = false; renderExam(); };
     const ps = $("#cbPSave"); if (ps) ps.onclick = () => {
