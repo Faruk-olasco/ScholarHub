@@ -1,6 +1,0 @@
-__pycache__/
-*.pyc
-data/
-mobile/node_modules/
-mobile/android/
-*.keystore
