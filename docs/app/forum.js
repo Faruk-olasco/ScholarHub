@@ -139,8 +139,105 @@
     curTopic: null,
     curReplies: [],
     draftReply: "",
+    newImg: "",
+    newImgKb: 0,
+    replyImg: "",
+    replyImgKb: 0,
     err: "",
   };
+
+  // Bounded in-memory media cache (keeps localStorage lean & fast)
+  const memMedia = new Map();
+  function cacheMedia(id, dataUrl) {
+    if (!id || !dataUrl) return;
+    memMedia.delete(id);
+    memMedia.set(id, dataUrl);
+    if (memMedia.size > 40) {
+      const oldest = memMedia.keys().next().value;
+      memMedia.delete(oldest);
+    }
+  }
+
+  async function fetchMissingMedia(ids) {
+    const need = [...new Set((ids || []).filter((x) => x && !memMedia.has(x)))];
+    if (!need.length) return;
+    try {
+      const rows = await fGet(`/forum_media?id=in.(${need.join(",")})&select=id,data_url`);
+      (rows || []).forEach((m) => cacheMedia(m.id, m.data_url));
+    } catch (e) {}
+  }
+
+  // Client-side smart compressor: turns any raw phone photo (even 8-12 MB) into a crisp ~30-45 KB image for questions/workings
+  function compressForumImage(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\//i.test(file.type || "")) return reject(new Error("Please select an image file (JPG, PNG, or WebP)."));
+      if (file.size > 18 * 1024 * 1024) return reject(new Error("Image is too large (max 18 MB)."));
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read image file."));
+      reader.onload = () => {
+        const im = new Image();
+        im.onerror = () => reject(new Error("Unsupported image format. Try a standard screenshot or JPG/PNG photo."));
+        im.onload = () => {
+          const encodeAt = (maxDim, q, mime) => {
+            let w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+            if (!w || !h) throw new Error("Invalid image dimensions.");
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) { h = Math.max(1, Math.round((h * maxDim) / w)); w = maxDim; }
+              else { w = Math.max(1, Math.round((w * maxDim) / h)); h = maxDim; }
+            }
+            const c = document.createElement("canvas");
+            c.width = w; c.height = h;
+            const ctx = c.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(im, 0, 0, w, h);
+            return c.toDataURL(mime, q);
+          };
+          try {
+            const attempts = [
+              [960, 0.72, "image/webp"],
+              [960, 0.68, "image/jpeg"],
+              [900, 0.56, "image/webp"],
+              [900, 0.54, "image/jpeg"],
+              [780, 0.46, "image/jpeg"],
+              [660, 0.40, "image/jpeg"],
+            ];
+            for (const [dim, q, mime] of attempts) {
+              const out = encodeAt(dim, q, mime);
+              if (/^data:image\/(webp|jpeg);base64,/.test(out) && out.length <= 64000) {
+                const kb = Math.max(1, Math.round((out.length * 0.75) / 1024));
+                return resolve({ dataUrl: out, kb });
+              }
+            }
+            reject(new Error("Photo is too detailed to compress cleanly. Try cropping closer to the question."));
+          } catch (err) {
+            reject(new Error("Could not process image on this device."));
+          }
+        };
+        im.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function openLightbox(src) {
+    if (!src) return;
+    let lb = document.getElementById("fmLightbox");
+    if (lb) lb.remove();
+    lb = document.createElement("div");
+    lb.id = "fmLightbox";
+    lb.className = "fm-lb";
+    lb.innerHTML = `<button type="button" class="fm-lb-close" aria-label="Close image">\u2715 Close</button><div class="fm-lb-in"><img src="${esc(src)}" alt="Full size forum attachment"></div>`;
+    lb.onclick = (ev) => { if (ev.target === lb || ev.target.classList.contains("fm-lb-close") || ev.target.classList.contains("fm-lb-in")) lb.remove(); };
+    document.body.appendChild(lb);
+  }
+
+  function postImgHtml(mediaId) {
+    if (!mediaId) return "";
+    const src = memMedia.get(mediaId);
+    if (!src) return "";
+    return `<div class="fm-img-wrap"><img class="fm-img" src="${esc(src)}" data-zoom-img="1" alt="Attached question or diagram" loading="lazy"><span class="fm-zoom-hint">\ud83d\udd0d Tap image to zoom</span></div>`;
+  }
 
   const root = () => $("#list");
   const getAdminPin = () => (typeof adminPin !== "undefined" && adminPin ? adminPin : "");
@@ -148,7 +245,12 @@
   async function loadTopics(force) {
     if (S.loaded && !force) return;
     try {
-      const rows = await fGet("/forum_topics?select=id,board,title,body,author_name,author_tag,pinned,likes_count,replies_count,last_author,created_at,last_post_at&order=pinned.desc,last_post_at.desc&limit=120");
+      let rows;
+      try {
+        rows = await fGet("/forum_topics?select=id,board,title,body,author_name,author_tag,pinned,likes_count,replies_count,last_author,media_id,created_at,last_post_at&order=pinned.desc,last_post_at.desc&limit=120");
+      } catch (e1) {
+        rows = await fGet("/forum_topics?select=id,board,title,body,author_name,author_tag,pinned,likes_count,replies_count,last_author,created_at,last_post_at&order=pinned.desc,last_post_at.desc&limit=120");
+      }
       S.topics = rows || [];
       S.usingFallback = false;
       LS.set("forum:list_cache", S.topics);
@@ -225,6 +327,7 @@
             <div class="fm-tmeta-top">
               ${t.pinned ? '<span class="fm-pill pin">\ud83d\udccc Pinned</span>' : ""}
               ${hot ? '<span class="fm-pill hot">\ud83d\udd25 Hot</span>' : ""}
+              ${t.media_id ? '<span class="fm-pill img">\ud83d\udcf7 Photo</span>' : ""}
               <span class="fm-pill brd" style="color:${b.color};border-color:${b.color}33;background:${b.color}12">${b.icon} ${esc(b.name)}</span>
               <span class="fm-time">${timeAgo(t.last_post_at || t.created_at)}</span>
             </div>
@@ -296,6 +399,16 @@
         <label class="fm-lbl" for="fmBody">Opening Message <small id="fmBodyCnt">(0 / 1200)</small></label>
         <textarea id="fmBody" class="fm-ta" rows="5" maxlength="1200" placeholder="Share your question, gist, tip, or discussion starter\u2026"></textarea>
 
+        <div class="fm-attach-row">
+          <input type="file" id="fmNewFile" accept="image/*" hidden>
+          <button type="button" class="fm-attach-btn" id="fmNewPickBtn">\ud83d\udcf7 Attach Question / Photo (Optional)</button>
+          <div class="fm-attach-prev" id="fmNewPrev" style="${S.newImg ? "display:flex" : "display:none"}">
+            <img id="fmNewPrevImg" src="${esc(S.newImg)}" alt="Preview">
+            <span>\ud83d\udcf7 Photo ready (${S.newImgKb} KB)</span>
+            <button type="button" id="fmNewClrImg">\u2715 Remove</button>
+          </div>
+        </div>
+
         <div class="fm-actions">
           <button type="button" class="fm-btn-ghost" id="fmCancelNew">Cancel</button>
           <button type="button" class="fm-btn-pri" id="fmSubmitNew">Publish Topic \u2192</button>
@@ -304,11 +417,33 @@
     </div>`;
 
     const showErr = (m) => { const b = $("#fmNewErr"); b.textContent = m || ""; b.style.display = m ? "block" : "none"; };
-    $("#fmBackList").onclick = () => { S.view = "list"; render(); };
-    $("#fmCancelNew").onclick = () => { S.view = "list"; render(); };
+    $("#fmBackList").onclick = () => { S.newImg = ""; S.newImgKb = 0; S.view = "list"; render(); };
+    $("#fmCancelNew").onclick = () => { S.newImg = ""; S.newImgKb = 0; S.view = "list"; render(); };
     const tInp = $("#fmTitle"), bInp = $("#fmBody");
     tInp.oninput = () => { $("#fmTitleCnt").textContent = `(${tInp.value.length} / 120)`; };
     bInp.oninput = () => { $("#fmBodyCnt").textContent = `(${bInp.value.length} / 1200)`; };
+
+    const newFile = $("#fmNewFile"), pickBtn = $("#fmNewPickBtn"), prevBox = $("#fmNewPrev"), prevImg = $("#fmNewPrevImg");
+    pickBtn.onclick = () => newFile.click();
+    newFile.onchange = async () => {
+      const f = newFile.files && newFile.files[0];
+      if (!f) return;
+      pickBtn.disabled = true; pickBtn.textContent = "\u23f3 Compressing photo\u2026";
+      showErr("");
+      try {
+        const res = await compressForumImage(f);
+        S.newImg = res.dataUrl; S.newImgKb = res.kb;
+        prevImg.src = res.dataUrl;
+        prevBox.querySelector("span").textContent = `\ud83d\udcf7 Photo ready (${res.kb} KB)`;
+        prevBox.style.display = "flex";
+      } catch (err) {
+        showErr(err.message || "Could not attach image.");
+      } finally {
+        pickBtn.disabled = false; pickBtn.textContent = "\ud83d\udcf7 Attach Question / Photo (Optional)";
+        newFile.value = "";
+      }
+    };
+    $("#fmNewClrImg").onclick = () => { S.newImg = ""; S.newImgKb = 0; prevBox.style.display = "none"; prevImg.src = ""; };
 
     $("#fmSubmitNew").onclick = async () => {
       if (!rulesAccepted()) {
@@ -322,24 +457,28 @@
       const body = bInp.value.trim();
       if (nick.length < 2) { showErr("Please enter a display name (at least 2 characters)."); $("#fmNick").focus(); return; }
       if (title.length < 6) { showErr("Please enter a clear topic headline (at least 6 characters)."); tInp.focus(); return; }
-      if (body.length < 8) { showErr("Please write at least a short sentence in your opening post."); bInp.focus(); return; }
+      if (body.length < (S.newImg ? 2 : 8)) { showErr("Please write at least a short note with your topic."); bInp.focus(); return; }
 
       showErr("");
       const btn = $("#fmSubmitNew");
       btn.disabled = true; btn.textContent = "Publishing\u2026";
       try {
-        const out = await fRpc("forum_create_topic", {
+        const payload = {
           p_board: board,
           p_title: title,
           p_body: body,
           p_author_name: nick,
           p_device_id: devId(),
-        });
+        };
+        if (S.newImg) payload.p_image = S.newImg;
+        const out = await fRpc("forum_create_topic", payload);
         if (!out || !out.ok) {
           showErr((out && out.error) || "Could not publish topic. Please try again.");
           btn.disabled = false; btn.textContent = "Publish Topic \u2192";
           return;
         }
+        if (out.media_id && S.newImg) cacheMedia(out.media_id, S.newImg);
+        S.newImg = ""; S.newImgKb = 0;
         await loadTopics(true);
         openThread(out.id, true);
       } catch (e) {
@@ -375,16 +514,25 @@
     }
 
     try {
-      const [tRows, rRows] = await Promise.all([
-        fGet(`/forum_topics?id=eq.${tid}&select=id,board,title,body,author_name,author_tag,pinned,likes_count,replies_count,last_author,created_at,last_post_at`),
-        fGet(`/forum_replies?topic_id=eq.${tid}&select=id,topic_id,body,author_name,author_tag,likes_count,created_at&order=id.asc&limit=100`),
-      ]);
+      let tRows, rRows;
+      try {
+        [tRows, rRows] = await Promise.all([
+          fGet(`/forum_topics?id=eq.${tid}&select=id,board,title,body,author_name,author_tag,pinned,likes_count,replies_count,last_author,media_id,created_at,last_post_at`),
+          fGet(`/forum_replies?topic_id=eq.${tid}&select=id,topic_id,body,author_name,author_tag,likes_count,media_id,created_at&order=id.asc&limit=100`),
+        ]);
+      } catch (eCol) {
+        [tRows, rRows] = await Promise.all([
+          fGet(`/forum_topics?id=eq.${tid}&select=id,board,title,body,author_name,author_tag,pinned,likes_count,replies_count,last_author,created_at,last_post_at`),
+          fGet(`/forum_replies?topic_id=eq.${tid}&select=id,topic_id,body,author_name,author_tag,likes_count,created_at&order=id.asc&limit=100`),
+        ]);
+      }
       if (!tRows || !tRows.length) {
         if (!S.curTopic) { alert("This topic is no longer available."); S.view = "list"; render(); }
         return;
       }
       S.curTopic = tRows[0];
       S.curReplies = rRows || [];
+      await fetchMissingMedia([S.curTopic.media_id].concat(S.curReplies.map((r) => r.media_id)));
       const idx = S.topics.findIndex((x) => x.id === tid);
       if (idx >= 0) S.topics[idx] = S.curTopic;
       saveThreadCache(tid, S.curTopic, S.curReplies);
@@ -436,7 +584,7 @@
           <span>\ud83d\udc64 <b>@${esc(t.author_name)}</b> <i class="fm-op-tag">OP</i></span>
           <span>${timeAgo(t.created_at)}</span>
         </div>
-        <div class="fm-body"><p>${formatBodyHtml(t.body)}</p></div>
+        <div class="fm-body"><p>${formatBodyHtml(t.body)}</p>${postImgHtml(t.media_id)}</div>
         <div class="fm-pacts">
           <button type="button" class="fm-act${likes.has(tLikeKey) ? " liked" : ""}" data-like-kind="topic" data-like-id="${t.id}">\u2764\ufe0f <span>${t.likes_count || 0}</span></button>
           <button type="button" class="fm-act" data-quote="@${esc(t.author_name)}: ">\u21a9 Reply</button>
@@ -465,7 +613,7 @@
               <span><b class="fm-rnum">#${rNum}</b> \u00b7 <b>@${esc(r.author_name)}</b>${isOp ? ' <i class="fm-op-tag">OP</i>' : ""}</span>
               <span>${timeAgo(r.created_at)}</span>
             </div>
-            <div class="fm-body"><p>${formatBodyHtml(r.body)}</p></div>
+            <div class="fm-body"><p>${formatBodyHtml(r.body)}</p>${postImgHtml(r.media_id)}</div>
             <div class="fm-pacts">
               <button type="button" class="fm-act${likes.has(rKey) ? " liked" : ""}" data-like-kind="reply" data-like-id="${r.id}">\u2764\ufe0f <span>${r.likes_count || 0}</span></button>
               <button type="button" class="fm-act" data-quote="@${esc(r.author_name)} (#${rNum}): ">\u21a9 Reply</button>
@@ -485,12 +633,21 @@
         <label class="fm-lbl" for="fmRepNick">Your Display Name</label>
         <input id="fmRepNick" class="fm-inp" type="text" maxlength="32" placeholder="e.g. Pelumi_UI" value="${esc(myNick())}">
         <label class="fm-lbl" for="fmRepBody">Your Contribution <small id="fmRepCnt">(${S.draftReply.length} / 800)</small></label>
-        <textarea id="fmRepBody" class="fm-ta" rows="4" maxlength="800" placeholder="Write your reply, answer, or perspective\u2026">${esc(S.draftReply)}</textarea>
+        <textarea id="fmRepBody" class="fm-ta" rows="4" maxlength="800" placeholder="Write your reply, solution steps, or perspective\u2026">${esc(S.draftReply)}</textarea>
+        <div class="fm-attach-row">
+          <input type="file" id="fmRepFile" accept="image/*" hidden>
+          <button type="button" class="fm-attach-btn" id="fmRepPickBtn">\ud83d\udcf7 Attach Solution / Photo (Optional)</button>
+          <div class="fm-attach-prev" id="fmRepPrev" style="${S.replyImg ? "display:flex" : "display:none"}">
+            <img id="fmRepPrevImg" src="${esc(S.replyImg)}" alt="Preview">
+            <span>\ud83d\udcf7 Photo ready (${S.replyImgKb} KB)</span>
+            <button type="button" id="fmRepClrImg">\u2715 Remove</button>
+          </div>
+        </div>
         <button type="button" class="fm-btn-pri full" id="fmSendReply">Post Contribution \u2192</button>
       </div>
     </div>`;
 
-    $("#fmBackFromThread").onclick = () => { S.view = "list"; S.curTid = null; S.draftReply = ""; render(); window.scrollTo(0, 0); };
+    $("#fmBackFromThread").onclick = () => { S.view = "list"; S.curTid = null; S.draftReply = ""; S.replyImg = ""; S.replyImgKb = 0; render(); window.scrollTo(0, 0); };
     $("#fmRefThread").onclick = () => openThread(t.id, true);
     $("#fmShareTopic").onclick = () => shareTopic(t);
     const um = $("#fmThreadUnmute");
@@ -501,6 +658,35 @@
       S.draftReply = repInp.value;
       $("#fmRepCnt").textContent = `(${repInp.value.length} / 800)`;
     };
+
+    // Tap-to-zoom attached images
+    root().querySelectorAll("[data-zoom-img]").forEach((imgEl) => {
+      imgEl.onclick = () => openLightbox(imgEl.getAttribute("src"));
+    });
+
+    // Reply image picker
+    const repFile = $("#fmRepFile"), repPick = $("#fmRepPickBtn"), repPrev = $("#fmRepPrev"), repPrevImg = $("#fmRepPrevImg");
+    repPick.onclick = () => repFile.click();
+    repFile.onchange = async () => {
+      const f = repFile.files && repFile.files[0];
+      if (!f) return;
+      repPick.disabled = true; repPick.textContent = "\u23f3 Compressing photo\u2026";
+      const eb = $("#fmRepErr"); eb.style.display = "none";
+      try {
+        const res = await compressForumImage(f);
+        S.replyImg = res.dataUrl; S.replyImgKb = res.kb;
+        repPrevImg.src = res.dataUrl;
+        repPrev.querySelector("span").textContent = `\ud83d\udcf7 Photo ready (${res.kb} KB)`;
+        repPrev.style.display = "flex";
+      } catch (err) {
+        eb.textContent = err.message || "Could not attach image.";
+        eb.style.display = "block";
+      } finally {
+        repPick.disabled = false; repPick.textContent = "\ud83d\udcf7 Attach Solution / Photo (Optional)";
+        repFile.value = "";
+      }
+    };
+    $("#fmRepClrImg").onclick = () => { S.replyImg = ""; S.replyImgKb = 0; repPrev.style.display = "none"; repPrevImg.src = ""; };
 
     // Quote / Reply buttons
     root().querySelectorAll("[data-quote]").forEach((btn) => {
@@ -594,18 +780,21 @@
       const sbtn = $("#fmSendReply");
       sbtn.disabled = true; sbtn.textContent = "Posting\u2026";
       try {
-        const out = await fRpc("forum_add_reply", {
+        const payload = {
           p_topic_id: t.id,
           p_body: body,
           p_author_name: nick,
           p_device_id: devId(),
-        });
+        };
+        if (S.replyImg) payload.p_image = S.replyImg;
+        const out = await fRpc("forum_add_reply", payload);
         if (!out || !out.ok) {
           showErr((out && out.error) || "Could not post contribution.");
           sbtn.disabled = false; sbtn.textContent = "Post Contribution \u2192";
           return;
         }
-        S.draftReply = "";
+        if (out.media_id && S.replyImg) cacheMedia(out.media_id, S.replyImg);
+        S.draftReply = ""; S.replyImg = ""; S.replyImgKb = 0;
         await openThread(t.id, true);
       } catch (e) {
         showErr("Network error. Check your internet connection and try again.");
