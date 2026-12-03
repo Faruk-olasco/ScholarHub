@@ -45,6 +45,9 @@
   const FEED_PATH = "/api/watch/feed";
   const IMPORT_PATH = "/api/watch/admin/import";
   const RSS_SYNC_PATH = "/api/watch/admin/sync-youtube";
+  const FEED_CACHE_KEY = "scholarhub:watch:feed:v1";
+  const FEED_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+  const FEED_CACHE_ITEM_LIMIT = 500;
   const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
   const TIKTOK_ID_RE = /^\d{15,22}$/;
   const categoryNames = { ai: "AI & apps", gadgets: "Gadgets & inventions", science: "Tech & science" };
@@ -56,6 +59,7 @@
 
   let activeFilter = "all";
   let playerObserver = null;
+  let playerPreloadObserver = null;
   let feedContainer = null;
   let feedItems = starterClips.slice();
   let feedMode = "starter";
@@ -224,6 +228,69 @@
     return result;
   }
 
+  function saveFeedCache() {
+    try {
+      const cache = {
+        version: 1,
+        savedAt: Date.now(),
+        items: feedItems.slice(0, FEED_CACHE_ITEM_LIMIT),
+        lastRssSyncAt: feedLastRssSyncAt,
+        sourceCounts: feedSourceCounts,
+        rssChannels: rssChannelStatus
+      };
+      window.localStorage.setItem(FEED_CACHE_KEY, JSON.stringify(cache));
+    } catch (error) {}
+  }
+
+  function loadFeedCache() {
+    try {
+      const raw = window.localStorage.getItem(FEED_CACHE_KEY);
+      if (!raw) return false;
+      const cache = JSON.parse(raw);
+      if (!cache || cache.version !== 1 || !Array.isArray(cache.items)) return false;
+      if (!Number.isFinite(Number(cache.savedAt)) || Date.now() - Number(cache.savedAt) > FEED_CACHE_MAX_AGE_MS) return false;
+      const items = cache.items.slice(0, FEED_CACHE_ITEM_LIMIT).map(normalizeStoredClip).filter(Boolean);
+      if (!items.length) return false;
+      feedItems = shuffle(items);
+      feedMode = "daily";
+      const counts = items.reduce((result, clip) => {
+        result[clip.provider] = (result[clip.provider] || 0) + 1;
+        return result;
+      }, { youtube: 0, tiktok: 0 });
+      const sourceCounts = cache.sourceCounts && typeof cache.sourceCounts === "object" ? cache.sourceCounts : counts;
+      feedSourceCounts = {
+        youtube: Math.max(0, Number(sourceCounts.youtube) || counts.youtube),
+        tiktok: Math.max(0, Number(sourceCounts.tiktok) || counts.tiktok)
+      };
+      const channels = cache.rssChannels && typeof cache.rssChannels === "object" ? cache.rssChannels : {};
+      rssChannelStatus = {
+        configured: Math.max(1, Number(channels.configured) || 40),
+        succeeded: Math.max(0, Number(channels.succeeded) || 0),
+        failed: Math.max(0, Number(channels.failed) || 0)
+      };
+      feedLastRssSyncAt = cleanText(cache.lastRssSyncAt, 40);
+      feedNotice = "";
+      visibleCount = BATCH_SIZE;
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function preconnectWatchOrigins() {
+    if (typeof document === "undefined" || !document.head || typeof document.createElement !== "function") return;
+    ["https://www.youtube-nocookie.com", "https://i.ytimg.com", "https://www.tiktok.com"].forEach((origin, index) => {
+      const id = `watch-preconnect-${index}`;
+      if (document.getElementById && document.getElementById(id)) return;
+      const link = document.createElement("link");
+      link.id = id;
+      link.rel = "preconnect";
+      link.href = origin;
+      link.crossOrigin = "anonymous";
+      document.head.appendChild(link);
+    });
+  }
+
   function normalizeStoredClip(raw) {
     if (!raw || typeof raw !== "object") return null;
     const provider = String(raw.provider || "").toLowerCase();
@@ -262,24 +329,56 @@
     catch (error) { return date.toISOString().slice(0, 16).replace("T", " "); }
   }
 
-  function playerUrl(clip) {
+  function playerUrl(clip, autoplay) {
     if (clip.provider === "youtube") {
-      const params = new URLSearchParams({ autoplay: "0", controls: "1", playsinline: "1", rel: "1", enablejsapi: "1" });
+      const params = new URLSearchParams({ autoplay: autoplay ? "1" : "0", controls: "1", playsinline: "1", rel: "1", enablejsapi: "1" });
+      if (autoplay) params.set("mute", "1");
       if (location.protocol === "http:" || location.protocol === "https:") params.set("origin", location.origin);
       return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(clip.embedId)}?${params.toString()}`;
     }
-    const params = new URLSearchParams({ autoplay: "0", controls: "1", music_info: "1", description: "1", rel: "1" });
+    const params = new URLSearchParams({ autoplay: autoplay ? "1" : "0", controls: "1", music_info: "1", description: "1", rel: "1" });
     return `https://www.tiktok.com/player/v1/${encodeURIComponent(clip.embedId)}?${params.toString()}`;
   }
 
   function playerMarkup(clip, index) {
     const title = clip.title || `${clip.platform} short video`;
     const frameTitle = `${title} by ${clip.creator || "the original creator"} on ${clip.platform}`;
-    const allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
-    const loading = index === 0 ? "eager" : "lazy";
-    return `<div class="watch-player watch-player-${escapeHTML(clip.provider)}">
-      <iframe src="${escapeHTML(playerUrl(clip))}" title="${escapeHTML(frameTitle)}" data-watch-provider="${escapeHTML(clip.provider)}" loading="${loading}" referrerpolicy="strict-origin-when-cross-origin" allow="${allow}" allowfullscreen></iframe>
+    const poster = clip.provider === "youtube"
+      ? `<img class="watch-player-poster" src="https://i.ytimg.com/vi/${encodeURIComponent(clip.embedId)}/hqdefault.jpg" loading="${index === 0 ? "eager" : "lazy"}" alt="" data-watch-poster>`
+      : `<div class="watch-player-poster watch-player-poster-fallback" aria-hidden="true"><span>${escapeHTML(clip.platform)}</span></div>`;
+    return `<div class="watch-player watch-player-${escapeHTML(clip.provider)} watch-player-pending" data-watch-player data-watch-provider="${escapeHTML(clip.provider)}" data-watch-id="${escapeHTML(clip.embedId)}" data-watch-title="${escapeHTML(frameTitle)}">
+      ${poster}
+      <button type="button" class="watch-player-load" data-watch-load-player aria-label="Play ${escapeHTML(title)}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>Play</span>
+      </button>
     </div>`;
+  }
+
+  function mountPlayer(player, autoplay) {
+    if (!player || !player.dataset || typeof document === "undefined") return null;
+    let iframe = player.querySelector("iframe[data-watch-provider]");
+    const clip = { provider: player.dataset.watchProvider, embedId: player.dataset.watchId };
+    if (!clip.provider || !clip.embedId) return null;
+    if (iframe) {
+      if (autoplay && iframe.dataset.watchAutoplay !== "true") {
+        iframe.dataset.watchAutoplay = "true";
+        iframe.src = playerUrl(clip, true);
+      }
+      return iframe;
+    }
+    iframe = document.createElement("iframe");
+    iframe.src = playerUrl(clip, !!autoplay);
+    iframe.title = player.dataset.watchTitle || "Short video player";
+    iframe.dataset.watchProvider = clip.provider;
+    iframe.dataset.watchAutoplay = autoplay ? "true" : "false";
+    iframe.loading = "eager";
+    iframe.referrerPolicy = "strict-origin-when-cross-origin";
+    iframe.setAttribute("allow", "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share");
+    iframe.setAttribute("allowfullscreen", "");
+    iframe.addEventListener("load", () => player.classList.add("watch-player-ready"), { once: true });
+    player.appendChild(iframe);
+    player.classList.remove("watch-player-pending");
+    return iframe;
   }
 
   async function shareVideo(button) {
@@ -375,8 +474,13 @@
 
   function observeFeed(container) {
     if (playerObserver) playerObserver.disconnect();
+    if (playerPreloadObserver) playerPreloadObserver.disconnect();
     const rail = container.querySelector(".watch-rail");
-    if (!rail || typeof IntersectionObserver === "undefined") return;
+    if (!rail) return;
+    if (typeof IntersectionObserver === "undefined") {
+      mountPlayer(container.querySelector(".watch-player[data-watch-player]"), false);
+      return;
+    }
     playerObserver = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         if (entry.target.matches && entry.target.matches("[data-watch-more-tile]")) {
@@ -387,6 +491,15 @@
       });
     }, { root: rail, threshold: [0, 0.2, 0.55, 1] });
     container.querySelectorAll(".watch-reel, [data-watch-more-tile]").forEach((node) => playerObserver.observe(node));
+
+    const preloadPixels = Math.max(320, Math.round(rail.clientHeight * 0.65));
+    playerPreloadObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting || !entry.target.querySelector) return;
+        mountPlayer(entry.target.querySelector(".watch-player[data-watch-player]"), false);
+      });
+    }, { root: rail, rootMargin: `${preloadPixels}px 0px`, threshold: 0 });
+    container.querySelectorAll(".watch-reel").forEach((node) => playerPreloadObserver.observe(node));
   }
 
   function render(container, options) {
@@ -399,10 +512,13 @@
     const previousAdmin = container.querySelector(".watch-admin");
     const keepAdminOpen = !!(previousAdmin && previousAdmin.open);
     if (playerObserver) playerObserver.disconnect();
+    if (playerPreloadObserver) playerPreloadObserver.disconnect();
     if (newVisit) {
       activeFilter = "all";
       visibleCount = BATCH_SIZE;
       feedNotice = "";
+      if (!loadFeedCache() && feedMode === "daily") feedItems = shuffle(feedItems);
+      preconnectWatchOrigins();
     }
 
     const allFiltered = poolForFilter();
@@ -465,6 +581,15 @@
     container.querySelectorAll("[data-watch-share]").forEach((button) => {
       button.addEventListener("click", () => { void shareVideo(button); });
     });
+    container.querySelectorAll("[data-watch-load-player]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const player = button.closest(".watch-player[data-watch-player]");
+        mountPlayer(player, true);
+      });
+    });
+    container.querySelectorAll("[data-watch-poster]").forEach((image) => {
+      image.addEventListener("error", () => { image.hidden = true; }, { once: true });
+    });
     container.querySelectorAll("[data-watch-exit]").forEach((button) => {
       button.addEventListener("click", () => {
         const allTab = document.querySelector('.tabs [data-tab="all"]');
@@ -516,10 +641,14 @@
       failed: Math.max(0, Number(rssChannels.failed) || 0)
     };
     feedLastRssSyncAt = cleanText(data.lastRssSyncAt, 40);
+    const hasSavedFeed = feedMode === "daily" && feedItems.length > 0;
     if (unique.length) {
       feedItems = shuffle(unique);
       feedMode = "daily";
       feedNotice = "";
+      saveFeedCache();
+    } else if (hasSavedFeed) {
+      feedNotice = "Showing your recent feed while we look for fresh videos.";
     } else {
       feedItems = starterClips.slice();
       feedMode = "starter";
@@ -657,6 +786,7 @@
         batch.clips.slice(0, saved).forEach((clip) => merged.set(clip.id, clip));
         feedItems = shuffle(Array.from(merged.values()));
         feedMode = "daily";
+        saveFeedCache();
       }
       feedNotice = "Your manual videos are saved. The YouTube feed is unchanged.";
       visibleCount = BATCH_SIZE;
