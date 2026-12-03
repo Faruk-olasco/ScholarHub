@@ -1,105 +1,72 @@
-/* Website-only curated video feed. Videos stay on their original platforms; this file stores links and display labels only. */
+/* Website-only Watch: a rolling YouTube RSS archive plus optional manual links, shuffled per visitor. */
 (function () {
   "use strict";
 
-  const clips = [
+  const starterClips = [
     {
-      id: "robot-phone-agents",
-      platform: "YouTube",
-      provider: "youtube",
-      embedId: "e-cbY032V2A",
-      url: "https://www.youtube.com/shorts/e-cbY032V2A",
-      title: "This Robot Lets AI Agents Control Real Smartphones!",
-      creator: "Techie Sapien",
-      category: "ai",
-      duration: "0:07",
+      id: "robot-phone-agents", platform: "YouTube", provider: "youtube", embedId: "e-cbY032V2A",
+      url: "https://www.youtube.com/shorts/e-cbY032V2A", title: "This Robot Lets AI Agents Control Real Smartphones!",
+      creator: "Techie Sapien · demo credit @uncover.robotics", category: "ai", duration: "0:07",
       summary: "A quick demo of AI agents operating a real smartphone. The channel credits the original robot demo to @uncover.robotics."
     },
     {
-      id: "nasa-exominer",
-      platform: "YouTube",
-      provider: "youtube",
-      embedId: "pjhFe1sHMtg",
-      url: "https://www.youtube.com/shorts/pjhFe1sHMtg",
-      title: "NASA's Planet Hunting AI Tool",
-      creator: "NASA's Ames Research Center",
-      category: "science",
-      duration: "1:25",
+      id: "nasa-exominer", platform: "YouTube", provider: "youtube", embedId: "pjhFe1sHMtg",
+      url: "https://www.youtube.com/shorts/pjhFe1sHMtg", title: "NASA's Planet Hunting AI Tool",
+      creator: "NASA's Ames Research Center", category: "science", duration: "1:25",
       summary: "NASA explains how ExoMiner++ uses machine learning to help identify exoplanets in mission data."
     },
     {
-      id: "nasa-ai-technology",
-      platform: "YouTube",
-      provider: "youtube",
-      embedId: "LRJiY3r4liQ",
-      url: "https://www.youtube.com/shorts/LRJiY3r4liQ",
-      title: "AI Use in NASA Technology",
-      creator: "Learn With NASA",
-      category: "ai",
-      duration: "0:40",
+      id: "nasa-ai-technology", platform: "YouTube", provider: "youtube", embedId: "LRJiY3r4liQ",
+      url: "https://www.youtube.com/shorts/LRJiY3r4liQ", title: "AI Use in NASA Technology",
+      creator: "Learn With NASA", category: "ai", duration: "0:40",
       summary: "A short look at how NASA uses AI to inspect spacesuit gloves and support future lunar missions."
     },
     {
-      id: "science-gifts",
-      platform: "TikTok",
-      provider: "tiktok",
-      embedId: "7572281980381957407",
-      url: "https://www.tiktok.com/@jadroppingscience/video/7572281980381957407",
-      title: "4 Cool Gifts for Science Lovers!",
-      creator: "JaDropping Science",
-      category: "gadgets",
-      duration: "1:37",
+      id: "nasa-icenode", platform: "YouTube", provider: "youtube", embedId: "rBplwDNwKDw",
+      url: "https://www.youtube.com/shorts/rBplwDNwKDw", title: "IceNode: JPL's Autonomous Underwater Robots",
+      creator: "NASA Jet Propulsion Laboratory", category: "science", duration: "0:42",
+      summary: "Meet NASA JPL's prototype robot designed to explore beneath Antarctic ice shelves and measure changing ice."
+    },
+    {
+      id: "science-gifts", platform: "TikTok", provider: "tiktok", embedId: "7572281980381957407",
+      url: "https://www.tiktok.com/@jadroppingscience/video/7572281980381957407", title: "4 Cool Gifts for Science Lovers!",
+      creator: "JaDropping Science", category: "gadgets", duration: "1:37",
       summary: "Four playful science gadgets, including an Air Zooka, solar magnetic levitation, a spinning display and a wind tunnel."
     },
     {
-      id: "indoor-tornado",
-      platform: "TikTok",
-      provider: "tiktok",
-      embedId: "7493699097526897950",
-      url: "https://www.tiktok.com/@kylekruegerr/video/7493699097526897950",
-      title: "An Indoor Tornado Machine",
-      creator: "Kyle Krueger",
-      category: "gadgets",
-      duration: "1:00",
+      id: "indoor-tornado", platform: "TikTok", provider: "tiktok", embedId: "7493699097526897950",
+      url: "https://www.tiktok.com/@kylekruegerr/video/7493699097526897950", title: "An Indoor Tornado Machine",
+      creator: "Kyle Krueger", category: "gadgets", duration: "1:00",
       summary: "A compact vortex demonstration makes a visible tornado indoors."
-    },
-    {
-      id: "nasa-lunar-landers",
-      platform: "Instagram",
-      provider: "instagram",
-      embedId: "Dbn-XJhk0_-",
-      url: "https://www.instagram.com/p/Dbn-XJhk0_-/",
-      title: "Lunar Landers, Assemble",
-      creator: "NASA (@nasa)",
-      category: "science",
-      summary: "A behind-the-scenes look inside clean rooms where commercial lunar landers are assembled for NASA missions."
-    },
-    {
-      id: "nasa-asteroid-defense",
-      platform: "Instagram",
-      provider: "instagram",
-      embedId: "Dd1gQBsCWE8",
-      url: "https://www.instagram.com/p/Dd1gQBsCWE8/",
-      title: "How Scientists Track a Potentially Hazardous Asteroid",
-      creator: "NASA (@nasa)",
-      category: "science",
-      summary: "NASA's account of the global effort to track asteroid 2024 YR4, which was ultimately found to pose no threat to Earth."
     }
   ];
 
-  const categoryNames = {
-    ai: "AI & useful apps",
-    gadgets: "Gadgets & inventions",
-    science: "Tech & science"
-  };
+  const BATCH_SIZE = 12;
+  const FEED_PATH = "/api/watch/feed";
+  const IMPORT_PATH = "/api/watch/admin/import";
+  const RSS_SYNC_PATH = "/api/watch/admin/sync-youtube";
+  const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+  const TIKTOK_ID_RE = /^\d{15,22}$/;
+  const categoryNames = { ai: "AI & apps", gadgets: "Gadgets & inventions", science: "Tech & science" };
   const filterOptions = [
-    { id: "all", label: "All clips" },
-    { id: "ai", label: "AI & apps" },
-    { id: "gadgets", label: "Gadgets & inventions" },
-    { id: "science", label: "Tech & science" }
+    { id: "all", label: "All videos" },
+    { id: "youtube", label: "YouTube" },
+    { id: "tiktok", label: "TikTok" }
   ];
-  let activeCategory = "all";
-  let instagramEmbedPromise = null;
+
+  let activeFilter = "all";
+  let playerObserver = null;
+  let feedContainer = null;
+  let feedItems = starterClips.slice();
+  let feedMode = "starter";
+  let feedLoading = false;
+  let uploadBusy = false;
+  let visibleCount = BATCH_SIZE;
+  let feedLastRssSyncAt = "";
+  let feedSourceCounts = { youtube: 0, tiktok: 0 };
+  let rssChannelStatus = { configured: 40, succeeded: 0, failed: 0 };
+  let feedNotice = "";
+  let feedRequestSequence = 0;
 
   function escapeHTML(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({
@@ -107,104 +74,628 @@
     })[char]);
   }
 
+  function cleanText(value, maxLength) {
+    let text = String(value == null ? "" : value)
+      .replace(/<[^>]*>/g, " ")
+      .replace(/[\u0000-\u001f\u007f]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (text.length <= maxLength) return text;
+    const cut = text.slice(0, Math.max(1, maxLength - 1));
+    return (cut.replace(/\s+\S*$/, "") || cut).trimEnd() + "…";
+  }
+
+  function normalizeVideoUrl(rawUrl, metadata) {
+    const raw = String(rawUrl || "").trim();
+    if (!raw || raw.length > 2048) return null;
+    let parsed;
+    try { parsed = new URL(raw); }
+    catch (error) { return null; }
+    if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.username || parsed.password) return null;
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    let provider = "";
+    let embedId = "";
+    let originalUrl = "";
+
+    if (host === "youtu.be") {
+      provider = "youtube";
+      embedId = parsed.pathname.split("/").filter(Boolean)[0] || "";
+    } else if (["youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com"].includes(host)) {
+      provider = "youtube";
+      embedId = parsed.searchParams.get("v") || "";
+      if (!embedId) {
+        const parts = parsed.pathname.split("/").filter(Boolean);
+        const marker = parts.findIndex((part) => ["shorts", "embed", "live", "v"].includes(part.toLowerCase()));
+        if (marker >= 0) embedId = parts[marker + 1] || "";
+      }
+    } else if (host === "tiktok.com" || host === "m.tiktok.com") {
+      provider = "tiktok";
+      const direct = parsed.pathname.match(/\/@([A-Za-z0-9._-]+)\/video\/(\d{15,22})/i);
+      const player = parsed.pathname.match(/\/(?:player\/v1|embed\/v2)\/(\d{15,22})/i);
+      const generic = parsed.pathname.match(/\/video\/(\d{15,22})/i);
+      if (direct) {
+        embedId = direct[2];
+        originalUrl = `https://www.tiktok.com/@${encodeURIComponent(direct[1])}/video/${embedId}`;
+      } else if (player) {
+        embedId = player[1];
+        originalUrl = `https://www.tiktok.com/player/v1/${embedId}`;
+      } else if (generic) {
+        embedId = generic[1];
+        originalUrl = `https://www.tiktok.com/player/v1/${embedId}`;
+      }
+    }
+
+    if (provider === "youtube" && !YOUTUBE_ID_RE.test(embedId)) return null;
+    if (provider === "tiktok" && !TIKTOK_ID_RE.test(embedId)) return null;
+    if (!provider) return null;
+    if (provider === "youtube") originalUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(embedId)}`;
+
+    const meta = metadata || {};
+    const categoryRaw = String(meta.category || "").toLowerCase();
+    const category = Object.prototype.hasOwnProperty.call(categoryNames, categoryRaw) ? categoryRaw : "mix";
+    return {
+      id: `${provider}-${embedId}`,
+      provider,
+      platform: provider === "youtube" ? "YouTube" : "TikTok",
+      embedId,
+      url: originalUrl,
+      title: cleanText(meta.title, 180),
+      creator: cleanText(meta.creator || meta.channel, 120),
+      category,
+      duration: cleanText(meta.duration, 24),
+      summary: cleanText(meta.summary, 300)
+    };
+  }
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [];
+    let field = "";
+    let quoted = false;
+    const input = String(text || "").replace(/^\uFEFF/, "");
+    for (let i = 0; i < input.length; i++) {
+      const char = input[i];
+      if (char === '"') {
+        if (quoted && input[i + 1] === '"') { field += '"'; i++; }
+        else quoted = !quoted;
+      } else if (char === "," && !quoted) {
+        row.push(field.trim()); field = "";
+      } else if ((char === "\n" || char === "\r") && !quoted) {
+        if (char === "\r" && input[i + 1] === "\n") i++;
+        row.push(field.trim());
+        if (row.some((cell) => cell.trim())) rows.push(row);
+        row = []; field = "";
+      } else field += char;
+    }
+    row.push(field.trim());
+    if (row.some((cell) => cell.trim())) rows.push(row);
+    return rows;
+  }
+
+  function parseBulkText(text) {
+    const rows = parseCsv(text);
+    if (!rows.length) return { clips: [], invalidCount: 0, duplicateCount: 0, rowCount: 0 };
+    const headerNames = rows[0].map((value) => value.toLowerCase().trim().replace(/[\s-]+/g, "_"));
+    const urlAliases = ["url", "link", "video_url", "video", "video_link", "post_url"];
+    const hasHeader = headerNames.some((name) => urlAliases.includes(name));
+    const indexes = {};
+    if (hasHeader) {
+      headerNames.forEach((name, index) => {
+        if (urlAliases.includes(name)) indexes.url = index;
+        if (["title", "name"].includes(name)) indexes.title = index;
+        if (["creator", "channel", "account"].includes(name)) indexes.creator = index;
+        if (["category", "topic"].includes(name)) indexes.category = index;
+        if (["summary", "description"].includes(name)) indexes.summary = index;
+        if (name === "duration") indexes.duration = index;
+      });
+    }
+    const dataRows = hasHeader ? rows.slice(1) : rows;
+    const clips = [];
+    const seen = new Set();
+    let invalidCount = 0;
+    let duplicateCount = 0;
+    let rowCount = 0;
+
+    dataRows.forEach((cells) => {
+      if (cells.length === 1 && /^\s*#/.test(cells[0])) return;
+      rowCount++;
+      const urlIndex = hasHeader ? indexes.url : Math.max(0, cells.findIndex((cell) => /^https?:\/\//i.test(cell.trim())));
+      const rawUrl = cells[urlIndex] || "";
+      const metadata = {};
+      ["title", "creator", "category", "summary", "duration"].forEach((key) => {
+        const index = hasHeader ? indexes[key] : ({ title: urlIndex + 1, creator: urlIndex + 2, category: urlIndex + 3, summary: urlIndex + 4, duration: urlIndex + 5 })[key];
+        if (index != null && index >= 0 && cells[index]) metadata[key] = cells[index];
+      });
+      const clip = normalizeVideoUrl(rawUrl, metadata);
+      if (!clip) { invalidCount++; return; }
+      if (seen.has(clip.id)) { duplicateCount++; return; }
+      seen.add(clip.id);
+      clips.push(clip);
+    });
+    return { clips, invalidCount, duplicateCount, rowCount };
+  }
+
+  function shuffle(items) {
+    const result = items.slice();
+    for (let i = result.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [result[i], result[j]] = [result[j], result[i]];
+    }
+    return result;
+  }
+
+  function normalizeStoredClip(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const provider = String(raw.provider || "").toLowerCase();
+    const embedId = String(raw.embedId || "");
+    if (provider === "youtube" && !YOUTUBE_ID_RE.test(embedId)) return null;
+    if (provider === "tiktok" && !TIKTOK_ID_RE.test(embedId)) return null;
+    if (provider !== "youtube" && provider !== "tiktok") return null;
+    const categoryRaw = String(raw.category || "").toLowerCase();
+    const category = Object.prototype.hasOwnProperty.call(categoryNames, categoryRaw) ? categoryRaw : "mix";
+    const parsed = normalizeVideoUrl(raw.url, {
+      title: raw.title, creator: raw.creator, category, duration: raw.duration, summary: raw.summary
+    });
+    if (!parsed || parsed.embedId !== embedId || parsed.provider !== provider) return null;
+    return parsed;
+  }
+
+  function poolForFilter() {
+    if (activeFilter === "all") return feedItems;
+    return feedItems.filter((clip) => clip.provider === activeFilter);
+  }
+
+  function visibleStatus() {
+    if (feedNotice) return feedNotice;
+    if (feedLoading) return "Loading your rolling video pool…";
+    if (feedMode === "daily") {
+      const configured = Number(rssChannelStatus.configured || 40);
+      const succeeded = Number(rssChannelStatus.succeeded || 0);
+      const failed = Number(rssChannelStatus.failed || 0);
+      const freshness = feedLastRssSyncAt
+        ? `YouTube RSS checked ${formatDateTime(feedLastRssSyncAt)} (${succeeded}/${configured} feeds)`
+        : "YouTube RSS sync is waiting for its first run";
+      const failures = failed ? ` · ${failed} feed${failed === 1 ? "" : "s"} missed` : "";
+      return `${feedItems.length} videos in the rolling pool · ${feedSourceCounts.youtube} YouTube + ${feedSourceCounts.tiktok} TikTok · ${freshness}${failures}.`;
+    }
+    return "Showing starter clips until the first YouTube RSS sync. Set up the Worker, then run it from the admin panel.";
+  }
+
+  function formatDateTime(value) {
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return "";
+    try { return date.toLocaleString("en-NG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); }
+    catch (error) { return date.toISOString().slice(0, 16).replace("T", " "); }
+  }
+
   function playerUrl(clip) {
     if (clip.provider === "youtube") {
-      const params = new URLSearchParams({ autoplay: "0", controls: "1", playsinline: "1", rel: "0" });
+      const params = new URLSearchParams({ autoplay: "0", controls: "1", playsinline: "1", rel: "1", enablejsapi: "1" });
       if (location.protocol === "http:" || location.protocol === "https:") params.set("origin", location.origin);
       return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(clip.embedId)}?${params.toString()}`;
     }
-    if (clip.provider === "tiktok") {
-      const params = new URLSearchParams({
-        autoplay: "0", controls: "1", music_info: "0", description: "0", rel: "0"
-      });
-      return `https://www.tiktok.com/player/v1/${encodeURIComponent(clip.embedId)}?${params.toString()}`;
-    }
-    return clip.url;
+    const params = new URLSearchParams({ autoplay: "0", controls: "1", music_info: "1", description: "1", rel: "1" });
+    return `https://www.tiktok.com/player/v1/${encodeURIComponent(clip.embedId)}?${params.toString()}`;
   }
 
-  function playerMarkup(clip) {
-    if (clip.provider === "instagram") {
-      return `<div class="watch-player watch-player-instagram">
-        <blockquote class="instagram-media" data-instgrm-permalink="${escapeHTML(clip.url)}" data-instgrm-version="14" style="background:#fff;border:0;border-radius:12px;box-shadow:none;margin:0 auto;max-width:540px;min-width:326px;padding:0;width:calc(100% - 2px)">
-          <a class="watch-instagram-fallback" href="${escapeHTML(clip.url)}" target="_blank" rel="noopener noreferrer">View this Reel on Instagram</a>
-        </blockquote>
-      </div>`;
-    }
-    const frameTitle = `${clip.title} by ${clip.creator} on ${clip.platform}`;
+  function playerMarkup(clip, index) {
+    const title = clip.title || `${clip.platform} video ${index + 1}`;
+    const frameTitle = `${title} by ${clip.creator || "the original creator"} on ${clip.platform}`;
     const allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
-    return `<div class="watch-player watch-player-${clip.provider}">
-      <iframe src="${escapeHTML(playerUrl(clip))}" title="${escapeHTML(frameTitle)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="${allow}" allowfullscreen></iframe>
+    const loading = index === 0 ? "eager" : "lazy";
+    return `<div class="watch-player watch-player-${escapeHTML(clip.provider)}">
+      <iframe src="${escapeHTML(playerUrl(clip))}" title="${escapeHTML(frameTitle)}" data-watch-provider="${escapeHTML(clip.provider)}" loading="${loading}" referrerpolicy="strict-origin-when-cross-origin" allow="${allow}" allowfullscreen></iframe>
     </div>`;
   }
 
-  function processInstagramEmbeds(container) {
-    if (!container.querySelector(".instagram-media")) return;
-    if (window.instgrm && window.instgrm.Embeds) {
-      window.instgrm.Embeds.process();
-      return;
-    }
-    if (!instagramEmbedPromise) {
-      instagramEmbedPromise = new Promise((resolve) => {
-        const script = document.createElement("script");
-        script.async = true;
-        script.setAttribute("data-cfasync", "false");
-        script.src = "https://www.instagram.com/embed.js";
-        script.onload = () => resolve(true);
-        script.onerror = () => resolve(false);
-        document.head.appendChild(script);
-      });
-    }
-    instagramEmbedPromise.then(() => {
-      if (window.instgrm && window.instgrm.Embeds) window.instgrm.Embeds.process();
-    });
-  }
-
-  function clipMarkup(clip) {
-    const duration = clip.duration ? `<span class="watch-duration">${escapeHTML(clip.duration)}</span>` : "";
-    return `<article class="watch-card">
-      <div class="watch-card-top">
-        <span class="watch-category">${escapeHTML(categoryNames[clip.category])}</span>
-        <span class="watch-platform">${escapeHTML(clip.platform)}${duration ? ` <span aria-hidden="true">·</span> ${duration}` : ""}</span>
+  function clipMarkup(clip, index, total) {
+    const title = clip.title || `${clip.platform} video ${index + 1}`;
+    const category = categoryNames[clip.category] || "Daily mix";
+    const detail = clip.duration ? `<span class="watch-duration"> · ${escapeHTML(clip.duration)}</span>` : "";
+    return `<article class="watch-reel" aria-label="Clip ${index + 1} of ${total}">
+      <div class="watch-reel-stage">
+        <div class="watch-reel-counter">${index + 1} <span>/ ${total}</span></div>
+        ${playerMarkup(clip, index)}
       </div>
-      ${playerMarkup(clip)}
-      <div class="watch-card-body">
-        <h2 class="watch-title">${escapeHTML(clip.title)}</h2>
-        <p class="watch-summary">${escapeHTML(clip.summary)}</p>
-        <div class="watch-attribution">By <strong>${escapeHTML(clip.creator)}</strong> · ${escapeHTML(clip.platform)}</div>
-        <a class="watch-original" href="${escapeHTML(clip.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open original post on ${escapeHTML(clip.platform)} <span aria-hidden="true">↗</span></a>
-      </div>
+      <aside class="watch-reel-info">
+        <div class="watch-reel-tags"><span class="watch-category">${escapeHTML(category)}</span><span class="watch-platform">${escapeHTML(clip.platform)}${detail}</span></div>
+        <h2 class="watch-title">${escapeHTML(title)}</h2>
+        <p class="watch-summary">${escapeHTML(clip.summary || "Open the original post for its full title and details.")}</p>
+        <div class="watch-attribution">By <strong>${escapeHTML(clip.creator || "the creator shown in the player")}</strong></div>
+        <a class="watch-original" href="${escapeHTML(clip.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open original on ${escapeHTML(clip.platform)} <span aria-hidden="true">↗</span></a>
+      </aside>
     </article>`;
   }
 
-  function render(container) {
+  function moreTileMarkup(remaining) {
+    if (remaining <= 0) return "";
+    const amount = Math.min(BATCH_SIZE, remaining);
+    return `<section class="watch-more-tile" data-watch-more-tile aria-label="More videos"><div class="watch-more-card"><div class="watch-more-kicker">Rolling video pool</div><h2>Keep scrolling</h2><p>${remaining} more ${remaining === 1 ? "video" : "videos"} are waiting in your randomized feed.</p><button type="button" class="watch-more-button" data-watch-more>Load next ${amount}</button><span class="watch-more-hint">Videos are added in small batches so 500 embeds are not opened at once.</span></div></section>`;
+  }
+
+  function starterStatusClass() {
+    if (feedLoading) return "watch-status watch-status-loading";
+    return feedMode === "daily" ? "watch-status watch-status-live" : "watch-status watch-status-fallback";
+  }
+
+  function pausePlayer(frame) {
+    if (!frame || !frame.contentWindow) return;
+    try {
+      if (frame.dataset.watchProvider === "youtube") {
+        frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: "pauseVideo", args: [] }), "*");
+      } else if (frame.dataset.watchProvider === "tiktok") {
+        frame.contentWindow.postMessage({ "x-tiktok-player": true, type: "pause", value: "" }, "*");
+      }
+    } catch (error) {}
+  }
+
+  function canRender(container) {
+    if (!container || !container.classList) return false;
+    if (typeof document === "undefined" || !document.body || !document.body.classList) return true;
+    return document.body.classList.contains("mode-watch") && container.classList.contains("watch-feed");
+  }
+
+  function observeFeed(container) {
+    if (playerObserver) playerObserver.disconnect();
+    const rail = container.querySelector(".watch-rail");
+    if (!rail || typeof IntersectionObserver === "undefined") return;
+    playerObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.target.matches && entry.target.matches("[data-watch-more-tile]")) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.2) loadNextBatch(container);
+          return;
+        }
+        if (entry.intersectionRatio < 0.55) entry.target.querySelectorAll("iframe[data-watch-provider]").forEach(pausePlayer);
+      });
+    }, { root: rail, threshold: [0, 0.2, 0.55, 1] });
+    container.querySelectorAll(".watch-reel, [data-watch-more-tile]").forEach((node) => playerObserver.observe(node));
+  }
+
+  function render(container, options) {
     if (!container) return;
-    const visible = activeCategory === "all" ? clips : clips.filter((clip) => clip.category === activeCategory);
+    const settings = options || {};
+    feedContainer = container;
+    const newVisit = !container.classList.contains("watch-feed");
+    const previousRail = container.querySelector(".watch-rail");
+    const previousScrollTop = previousRail ? previousRail.scrollTop : 0;
+    const previousAdmin = container.querySelector(".watch-admin");
+    const keepAdminOpen = !!(previousAdmin && previousAdmin.open);
+    if (playerObserver) playerObserver.disconnect();
+    if (newVisit) {
+      activeFilter = "all";
+      visibleCount = BATCH_SIZE;
+      feedNotice = "";
+    }
+
+    const allFiltered = poolForFilter();
+    const shown = allFiltered.slice(0, visibleCount);
     const filterMarkup = filterOptions.map((option) => {
-      const count = option.id === "all" ? clips.length : clips.filter((clip) => clip.category === option.id).length;
-      const selected = option.id === activeCategory;
-      return `<button type="button" class="watch-filter${selected ? " on" : ""}" data-watch-filter="${escapeHTML(option.id)}" aria-pressed="${selected}">${escapeHTML(option.label)} <span>${count}</span></button>`;
+      const count = option.id === "all" ? feedItems.length : feedItems.filter((clip) => clip.provider === option.id).length;
+      const selected = option.id === activeFilter;
+      return `<button type="button" class="watch-filter${selected ? " on" : ""}" data-watch-filter="${option.id}" aria-pressed="${selected}">${option.label} <span>${count}</span></button>`;
     }).join("");
+    const heroMeta = `${feedItems.length} ${feedItems.length === 1 ? "video" : "videos"} · ${feedMode === "daily" ? "rolling pool" : "starter preview"}`;
+    const railContent = shown.length
+      ? shown.map((clip, index) => clipMarkup(clip, index, allFiltered.length)).join("")
+      : '<div class="watch-empty">No videos match this filter. Try another platform.</div>';
+    const remaining = Math.max(0, allFiltered.length - shown.length);
 
     container.classList.add("watch-feed");
     container.innerHTML = `
       <section class="watch-hero" aria-labelledby="watchHeading">
-        <div class="watch-kicker">ScholarHub · Watch</div>
-        <h1 id="watchHeading">Small clips. Big ideas.</h1>
-        <p>Quick AI and app demos, clever inventions, and tech and science explainers—curated from creators and science and technology channels.</p>
-        <div class="watch-hero-meta">${visible.length} ${visible.length === 1 ? "clip" : "clips"} · YouTube, TikTok &amp; Instagram</div>
+        <div class="watch-hero-copy">
+          <div class="watch-kicker">ScholarHub · Watch</div>
+          <h1 id="watchHeading">Your rolling video mix.</h1>
+          <p>YouTube uploads arrive from approved channels; the pool is shuffled for each visit.</p>
+          <div class="watch-hero-meta">${escapeHTML(heroMeta)}</div>
+        </div>
+        <div class="watch-hero-actions">
+          <button type="button" class="watch-refresh" data-watch-refresh ${feedLoading ? "disabled" : ""}>↻ Refresh</button>
+          <button type="button" class="watch-exit" data-watch-exit>← Back</button>
+        </div>
       </section>
-      <div class="watch-filters" role="group" aria-label="Filter Watch clips">${filterMarkup}</div>
-      ${visible.map(clipMarkup).join("")}
-      <p class="watch-note">Players load and stream directly from YouTube, TikTok or Instagram; autoplay is not requested. Those providers may receive basic request data when an embed loads, and playback uses your data. ScholarHub keeps only the curated links and display labels, not video files. If a player is unavailable, open the original post from its card.</p>`;
+      <p class="${starterStatusClass()}" aria-live="polite">${escapeHTML(visibleStatus())}</p>
+      <div class="watch-filters" role="group" aria-label="Filter Watch videos">${filterMarkup}</div>
+      <div class="watch-rail" role="region" aria-label="Randomized vertical video feed" tabindex="0">${railContent}${moreTileMarkup(remaining)}</div>
+      <details class="watch-admin">
+        <summary>Admin · Optional TikTok links + YouTube RSS</summary>
+        <div class="watch-admin-body">
+          <p>YouTube is collected automatically from 40 approved public channel feeds. To add TikTok clips, paste full post URLs or upload a TXT/CSV file with columns <code>url,title,creator,category</code>. An import replaces the manual link set, which stays available for 30 days. Duplicate video IDs are removed; expand short TikTok redirect URLs first.</p>
+          <label class="watch-admin-label">Choose a text or CSV file <input type="file" accept=".txt,.csv,text/plain,text/csv" data-watch-file></label>
+          <label class="watch-admin-label">Or paste manual video links <textarea rows="7" spellcheck="false" placeholder="https://www.tiktok.com/@creator/video/1234567890123456789" data-watch-urls></textarea></label>
+          <label class="watch-admin-label">Admin token <input type="password" autocomplete="off" placeholder="Paste the private Cloudflare WATCH_ADMIN_TOKEN" data-watch-token></label>
+          <div class="watch-admin-actions"><button type="button" class="watch-admin-check" data-watch-check>Check links</button><button type="button" class="watch-admin-upload" data-watch-upload>Save manual links</button><button type="button" class="watch-admin-check" data-watch-rss-sync>Run YouTube RSS sync now</button></div>
+          <p class="watch-admin-status" data-watch-admin-status aria-live="polite">The token is sent over HTTPS for an admin action only and is not saved in browser storage.</p>
+        </div>
+      </details>
+      <p class="watch-note">YouTube RSS seeds a rolling pool of up to 500 recent uploads from 40 approved channels; the number of newly published videos varies by channel. TikTok links are optional and added manually. No YouTube Data API key is used. The first player loads eagerly; additional official players load in small batches as you scroll. Some videos may not play if deleted, private, region-restricted, or embedding is disabled.</p>`;
+    const adminPanel = container.querySelector(".watch-admin");
+    if (adminPanel && keepAdminOpen) adminPanel.open = true;
 
-    if (visible.some((clip) => clip.provider === "instagram")) processInstagramEmbeds(container);
     container.querySelectorAll("[data-watch-filter]").forEach((button) => {
       button.addEventListener("click", () => {
-        activeCategory = button.dataset.watchFilter;
+        activeFilter = button.dataset.watchFilter;
+        visibleCount = BATCH_SIZE;
         render(container);
       });
     });
+    container.querySelectorAll("[data-watch-refresh]").forEach((button) => {
+      button.addEventListener("click", () => loadDailyPool(container, true));
+    });
+    container.querySelectorAll("[data-watch-more]").forEach((button) => {
+      button.addEventListener("click", () => loadNextBatch(container));
+    });
+    container.querySelectorAll("[data-watch-exit]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const allTab = document.querySelector('.tabs [data-tab="all"]');
+        if (allTab) allTab.click();
+      });
+    });
+    bindAdminForm(container);
+
+    const rail = container.querySelector(".watch-rail");
+    if (settings.resetScroll && rail) rail.scrollTop = 0;
+    else if (settings.preserveScroll && rail) rail.scrollTop = previousScrollTop;
+    observeFeed(container);
+    if (newVisit) void loadDailyPool(container, false);
   }
 
-  window.SCHOLARHUB_WATCH = Object.freeze({ count: clips.length, render });
+  async function fetchPool() {
+    const response = await fetch(new URL(FEED_PATH, location.origin).toString(), {
+      method: "GET", cache: "no-store", credentials: "omit", headers: { Accept: "application/json" }
+    });
+    let data = {};
+    try { data = await response.json(); } catch (error) {}
+    if (!response.ok) throw new Error(String(data.error || "feed_unavailable"));
+    if (!data || !Array.isArray(data.items)) throw new Error("invalid_feed_response");
+    return data;
+  }
+
+  function applyFeedPayload(data) {
+    const unique = [];
+    const seen = new Set();
+    data.items.forEach((raw) => {
+      const clip = normalizeStoredClip(raw);
+      if (!clip || seen.has(clip.id)) return;
+      seen.add(clip.id);
+      unique.push(clip);
+    });
+    const actualCounts = unique.reduce((counts, clip) => {
+      counts[clip.provider] = (counts[clip.provider] || 0) + 1;
+      return counts;
+    }, { youtube: 0, tiktok: 0 });
+    const sourceCounts = data.sourceCounts && typeof data.sourceCounts === "object" ? data.sourceCounts : actualCounts;
+    feedSourceCounts = {
+      youtube: Math.max(0, Number(sourceCounts.youtube) || 0),
+      tiktok: Math.max(0, Number(sourceCounts.tiktok) || 0)
+    };
+    const rssChannels = data.rssChannels && typeof data.rssChannels === "object" ? data.rssChannels : {};
+    rssChannelStatus = {
+      configured: Math.max(1, Number(rssChannels.configured) || 40),
+      succeeded: Math.max(0, Number(rssChannels.succeeded) || 0),
+      failed: Math.max(0, Number(rssChannels.failed) || 0)
+    };
+    feedLastRssSyncAt = cleanText(data.lastRssSyncAt, 40);
+    if (unique.length) {
+      feedItems = shuffle(unique);
+      feedMode = "daily";
+      feedNotice = "";
+    } else {
+      feedItems = starterClips.slice();
+      feedMode = "starter";
+      feedNotice = "No rolling pool has been collected yet. Run the first YouTube RSS sync in the admin panel.";
+    }
+    visibleCount = BATCH_SIZE;
+  }
+
+  async function loadDailyPool(container, userRefresh) {
+    if (feedLoading) return;
+    feedLoading = true;
+    feedNotice = userRefresh ? "Checking for new uploads and refreshing the rolling pool…" : "Loading your rolling video pool…";
+    const sequence = ++feedRequestSequence;
+    if (canRender(container)) render(container, { preserveScroll: true });
+    try {
+      const data = await fetchPool();
+      if (sequence !== feedRequestSequence) return;
+      applyFeedPayload(data);
+    } catch (error) {
+      if (sequence !== feedRequestSequence) return;
+      if (feedMode !== "daily") {
+        feedItems = starterClips.slice();
+        feedNotice = "Rolling feed service unavailable; showing starter clips. Complete the Cloudflare setup and try again.";
+      } else feedNotice = "Refresh failed; keeping the rolling pool already loaded.";
+    } finally {
+      feedLoading = false;
+      if (canRender(container)) render(container, { resetScroll: !!userRefresh });
+    }
+  }
+
+  function loadNextBatch(container) {
+    if (feedLoading || uploadBusy) return;
+    const filteredCount = poolForFilter().length;
+    if (visibleCount >= filteredCount) return;
+    visibleCount = Math.min(filteredCount, visibleCount + BATCH_SIZE);
+    if (canRender(container)) render(container, { preserveScroll: true });
+  }
+
+  function setAdminStatus(container, text, className) {
+    const status = container.querySelector("[data-watch-admin-status]");
+    if (!status) return;
+    status.textContent = text;
+    status.className = `watch-admin-status${className ? ` ${className}` : ""}`;
+  }
+
+  function adminBatch(container) {
+    const textarea = container.querySelector("[data-watch-urls]");
+    return parseBulkText(textarea ? textarea.value : "");
+  }
+
+  function batchDescription(batch) {
+    const parts = [`${batch.clips.length} supported link${batch.clips.length === 1 ? "" : "s"}`];
+    if (batch.duplicateCount) parts.push(`${batch.duplicateCount} duplicate${batch.duplicateCount === 1 ? "" : "s"} removed`);
+    if (batch.invalidCount) parts.push(`${batch.invalidCount} unsupported row${batch.invalidCount === 1 ? "" : "s"} will be skipped`);
+    if (!batch.clips.length) parts.push("YouTube videos are collected automatically from RSS");
+    return parts.join(" · ");
+  }
+
+  function bindAdminForm(container) {
+    const textarea = container.querySelector("[data-watch-urls]");
+    const fileInput = container.querySelector("[data-watch-file]");
+    const check = container.querySelector("[data-watch-check]");
+    const upload = container.querySelector("[data-watch-upload]");
+    const rssSync = container.querySelector("[data-watch-rss-sync]");
+    if (fileInput) fileInput.addEventListener("change", async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file || !textarea) return;
+      try {
+        textarea.value = await file.text();
+        const batch = adminBatch(container);
+        setAdminStatus(container, batchDescription(batch), batch.clips.length ? "ok" : "warn");
+      } catch (error) {
+        setAdminStatus(container, "Could not read that file. Try a plain TXT or CSV file.", "error");
+      }
+    });
+    if (textarea) textarea.addEventListener("input", () => {
+      const batch = adminBatch(container);
+      setAdminStatus(container, batchDescription(batch), batch.clips.length ? "ok" : "warn");
+    });
+    if (check) check.addEventListener("click", () => {
+      const batch = adminBatch(container);
+      setAdminStatus(container, batchDescription(batch), batch.clips.length ? "ok" : "warn");
+    });
+    if (upload) upload.addEventListener("click", () => uploadBatch(container));
+    if (rssSync) rssSync.addEventListener("click", () => syncYoutubeNow(container));
+  }
+
+  async function uploadBatch(container) {
+    if (uploadBusy || feedLoading) return;
+    const batch = adminBatch(container);
+    const tokenInput = container.querySelector("[data-watch-token]");
+    const token = tokenInput ? tokenInput.value.trim() : "";
+    if (!token) {
+      setAdminStatus(container, "Enter the private WATCH_ADMIN_TOKEN set in Cloudflare before saving links.", "error");
+      if (tokenInput) tokenInput.focus();
+      return;
+    }
+    if (!batch.clips.length) {
+      setAdminStatus(container, "No supported full video URLs found. YouTube is collected automatically; use full TikTok post URLs for manual clips.", "error");
+      return;
+    }
+    if (batch.invalidCount && typeof window.confirm === "function") {
+      const okay = window.confirm(`${batch.invalidCount} unsupported row(s) will be skipped. Save the ${batch.clips.length} valid, deduplicated links?`);
+      if (!okay) return;
+    }
+    uploadBusy = true;
+    const uploadButton = container.querySelector("[data-watch-upload]");
+    if (uploadButton) { uploadButton.disabled = true; uploadButton.textContent = "Saving…"; }
+    setAdminStatus(container, `Saving ${batch.clips.length} manual video links…`, "loading");
+    try {
+      const response = await fetch(new URL(IMPORT_PATH, location.origin).toString(), {
+        method: "POST",
+        cache: "no-store",
+        credentials: "omit",
+        headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ clips: batch.clips })
+      });
+      let result = {};
+      try { result = await response.json(); } catch (error) {}
+      if (!response.ok) {
+        const message = response.status === 401
+          ? "That admin token was not accepted. Check the Cloudflare WATCH_ADMIN_TOKEN secret."
+          : result.error === "feed_storage_unconfigured"
+            ? "Feed storage is not configured yet. Create/bind the Cloudflare KV namespace first."
+            : `The manual links could not be saved (${response.status}). Check the Worker setup and try again.`;
+        setAdminStatus(container, message, "error");
+        return;
+      }
+      const saved = Number(result.count || batch.clips.length);
+      if (tokenInput) tokenInput.value = "";
+      try {
+        applyFeedPayload(await fetchPool());
+      } catch (error) {
+        const merged = new Map(feedItems.map((clip) => [clip.id, clip]));
+        batch.clips.slice(0, saved).forEach((clip) => merged.set(clip.id, clip));
+        feedItems = shuffle(Array.from(merged.values()));
+        feedMode = "daily";
+      }
+      feedNotice = `${saved} manual link${saved === 1 ? "" : "s"} saved. The YouTube RSS pool is unchanged.`;
+      visibleCount = BATCH_SIZE;
+      activeFilter = "all";
+      render(container, { resetScroll: true });
+      setAdminStatus(container, `${saved} manual links saved for 30 days.`, "ok");
+    } catch (error) {
+      setAdminStatus(container, "Could not reach the sync service. Check your connection and Worker deployment.", "error");
+    } finally {
+      uploadBusy = false;
+      if (canRender(container)) {
+        const button = container.querySelector("[data-watch-upload]");
+        if (button) { button.disabled = false; button.textContent = "Save manual links"; }
+      }
+    }
+  }
+
+  async function syncYoutubeNow(container) {
+    if (uploadBusy || feedLoading) return;
+    const tokenInput = container.querySelector("[data-watch-token]");
+    const token = tokenInput ? tokenInput.value.trim() : "";
+    if (!token) {
+      setAdminStatus(container, "Enter the private WATCH_ADMIN_TOKEN set in Cloudflare before syncing YouTube RSS.", "error");
+      if (tokenInput) tokenInput.focus();
+      return;
+    }
+    uploadBusy = true;
+    const syncButton = container.querySelector("[data-watch-rss-sync]");
+    if (syncButton) { syncButton.disabled = true; syncButton.textContent = "Checking feeds…"; }
+    setAdminStatus(container, "Checking the 40 approved YouTube feeds and updating the rolling archive…", "loading");
+    try {
+      const response = await fetch(new URL(RSS_SYNC_PATH, location.origin).toString(), {
+        method: "POST",
+        cache: "no-store",
+        credentials: "omit",
+        headers: { Accept: "application/json", Authorization: `Bearer ${token}` }
+      });
+      let result = {};
+      try { result = await response.json(); } catch (error) {}
+      if (!response.ok) {
+        const message = response.status === 401
+          ? "That admin token was not accepted. Check the Cloudflare WATCH_ADMIN_TOKEN secret."
+          : result.error === "feed_storage_unconfigured"
+            ? "Feed storage is not configured yet. Create/bind the Cloudflare KV namespace first."
+            : `YouTube RSS sync failed (${response.status}). Check the Worker setup and try again.`;
+        setAdminStatus(container, message, "error");
+        return;
+      }
+      try { applyFeedPayload(await fetchPool()); }
+      catch (error) {
+        feedLastRssSyncAt = cleanText(result.lastSyncAt, 40);
+        rssChannelStatus = {
+          configured: Math.max(1, Number(result.channelCount) || 40),
+          succeeded: Math.max(0, Number(result.successfulSources) || 0),
+          failed: Math.max(0, Number(result.failedSources) || 0)
+        };
+      }
+      const succeeded = Number(result.successfulSources || 0);
+      const total = Number(result.channelCount || 40);
+      const added = Number(result.addedCount || 0);
+      feedNotice = `YouTube RSS checked ${succeeded}/${total} feeds; ${added} new video${added === 1 ? "" : "s"} added to the rolling pool.`;
+      activeFilter = "all";
+      visibleCount = BATCH_SIZE;
+      if (tokenInput) tokenInput.value = "";
+      render(container, { preserveScroll: true });
+      setAdminStatus(container, `${succeeded}/${total} feeds checked · ${added} new videos added · rolling YouTube archive: ${Number(result.youtubeCount || feedSourceCounts.youtube)}.`, succeeded ? "ok" : "warn");
+    } catch (error) {
+      setAdminStatus(container, "Could not reach the YouTube RSS sync route. Check the Worker deployment and try again.", "error");
+    } finally {
+      uploadBusy = false;
+      if (canRender(container)) {
+        const button = container.querySelector("[data-watch-rss-sync]");
+        if (button) { button.disabled = false; button.textContent = "Run YouTube RSS sync now"; }
+      }
+    }
+  }
+
+  window.SCHOLARHUB_WATCH = Object.freeze({
+    get count() { return feedItems.length; },
+    render
+  });
 })();
