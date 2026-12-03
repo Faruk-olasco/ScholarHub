@@ -459,6 +459,16 @@ let loadSeq = 0;
 async function load(reset = true) {
   const seq = ++loadSeq; // ignore responses from older requests (fixes unrelated results while typing)
   if (reset) { state.offset = 0; state.items = []; $("#list").innerHTML = '<div class="loading">Loading opportunities\u2026</div>'; }
+  if (state.tab !== "watch") $("#list").classList.remove("watch-feed");
+  if (state.tab === "watch") {
+    const feed = window.SCHOLARHUB_WATCH;
+    state.items = []; state.total = feed ? feed.count : 0; state.offset = state.total;
+    $("#more").classList.add("hidden");
+    if (feed) feed.render($("#list"));
+    else $("#list").innerHTML = '<div class="empty">The Watch feed could not be loaded. Refresh the page and try again.</div>';
+    setOffline(false);
+    return;
+  }
   if (reset && state.tab === "all") loadAnnouncement();
   if (state.tab === "cbt") { if (window.CBT) await CBT.show(); return; }   // CBT Practice page is drawn by cbt.js
   if (state.tab === "forum") { if (window.FORUM) await FORUM.show(); return; } // Student Forum is drawn by forum.js
@@ -580,9 +590,10 @@ function openNewsDetail(i) {
 }
 function setMode() {
   document.body.classList.toggle("mode-news", isNewsTab());
+  document.body.classList.toggle("mode-watch", state.tab === "watch");
   document.body.classList.toggle("mode-cbt", state.tab === "cbt"); if (state.tab !== "cbt") document.body.classList.remove("cbt-test");
   document.body.classList.toggle("mode-forum", state.tab === "forum");
-  document.querySelectorAll(".hubbtn").forEach((b) => b.classList.toggle("on", (state.tab === "news" && b.id === "newsBtn") || (state.tab === "tech" && b.id === "techBtn") || (state.tab === "jobs" && b.id === "jobsBtn") || (state.tab === "cbt" && b.id === "cbtBtn") || (state.tab === "forum" && b.id === "forumBtn") || (!isNewsTab() && state.tab !== "cbt" && state.tab !== "forum" && b.id === "schBtn")));
+  document.querySelectorAll(".hubbtn").forEach((b) => b.classList.toggle("on", (state.tab === "news" && b.id === "newsBtn") || (state.tab === "tech" && b.id === "techBtn") || (state.tab === "jobs" && b.id === "jobsBtn") || (state.tab === "cbt" && b.id === "cbtBtn") || (state.tab === "forum" && b.id === "forumBtn") || (!isNewsTab() && state.tab !== "cbt" && state.tab !== "forum" && state.tab !== "watch" && b.id === "schBtn")));
   if (state.tab === "jobs" || state.tab === "cbt" || state.tab === "forum") document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on")); // Jobs / CBT / Forum have no bottom tab
   const jk = $("#jobKindBar"); if (jk) jk.classList.toggle("hidden", state.tab !== "jobs");
   const q = $("#q"); if (q) q.placeholder = state.tab === "news" ? "Search school news, e.g. UNILAG admission list\u2026" : state.tab === "tech" ? "Search tech updates, e.g. AI, Starlink\u2026" : state.tab === "jobs" ? "Search jobs, e.g. graduate trainee, Lagos, remote\u2026" : "Search scholarships, e.g. PhD Canada\u2026";

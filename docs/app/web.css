@@ -305,3 +305,73 @@ body.cbt-fullscreen .IL_BASE {
   display: none !important;
 }
 
+/* Website-only Watch section: original platform players, curated links, no locally hosted video files. */
+body.mode-watch .portal-controls { display: none !important; }
+body.mode-watch #more { display: none !important; }
+body.mode-watch main#list.watch-feed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 16px;
+}
+body.mode-watch main#list.watch-feed > .watch-hero,
+body.mode-watch main#list.watch-feed > .watch-filters,
+body.mode-watch main#list.watch-feed > .watch-note { grid-column: 1 / -1; }
+body.mode-watch .tabs .c-watch { --c: #ea580c; }
+.watch-hero {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(22px, 4vw, 40px);
+  border-radius: 22px;
+  color: #fff;
+  background: linear-gradient(120deg, #0b1a3a 0%, #0c4a6e 58%, #075985 100%);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .12);
+}
+.watch-kicker { color: #bae6fd; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.watch-hero h1 { max-width: 650px; margin: 7px 0 8px; color: #fff; font-size: clamp(28px, 4vw, 42px); line-height: 1.08; letter-spacing: -.03em; }
+.watch-hero p { max-width: 700px; margin: 0; color: #dbeafe; font-size: 15px; line-height: 1.55; }
+.watch-hero-meta { display: inline-flex; margin-top: 16px; padding: 6px 10px; border: 1px solid rgba(255,255,255,.2); border-radius: 999px; background: rgba(255,255,255,.09); color: #fff; font-size: 12px; font-weight: 700; }
+.watch-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 2px; }
+.watch-filter { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; color: #334155; font: inherit; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.watch-filter span { display: inline-grid; min-width: 20px; height: 20px; place-items: center; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 10px; }
+.watch-filter.on { border-color: #0369a1; background: #0369a1; color: #fff; }
+.watch-filter.on span { background: rgba(255,255,255,.18); color: #fff; }
+.watch-filter:focus-visible, .watch-original:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.watch-card { display: flex; min-width: 0; flex-direction: column; overflow: hidden; padding: 12px; border: 1px solid #e2e8f0; border-radius: 18px; background: #fff; box-shadow: 0 2px 7px rgba(15,23,42,.06); transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
+.watch-card:hover { transform: translateY(-2px); border-color: #cbd5e1; box-shadow: 0 9px 24px rgba(15,23,42,.1); }
+.watch-card-top { display: flex; min-height: 26px; align-items: flex-start; justify-content: space-between; gap: 8px; margin: 0 0 9px; }
+.watch-category, .watch-platform { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; font-size: 10px; font-weight: 800; line-height: 1.2; }
+.watch-category { padding: 5px 8px; background: #eff6ff; color: #1d4ed8; }
+.watch-platform { padding: 5px 0; color: #475569; white-space: nowrap; }
+.watch-duration { color: #64748b; font-weight: 700; }
+.watch-player { position: relative; width: 100%; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 13px; background: #0b1222; }
+.watch-player:not(.watch-player-instagram) iframe { display: block; width: 100%; height: 100%; border: 0; background: #0b1222; }
+.watch-player-instagram { width: calc(100% + 24px); margin: 0 -12px; aspect-ratio: auto; overflow: visible; border-radius: 12px; background: transparent; }
+.watch-player-instagram .instagram-media { width: 100% !important; max-width: 100% !important; margin: 0 auto !important; }
+.watch-player-instagram iframe { max-width: 100% !important; }
+.watch-instagram-fallback { display: block; padding: 18px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; color: #075985; font-size: 13px; font-weight: 800; text-decoration: none; }
+.watch-instagram-fallback:hover { background: #eff6ff; }
+.watch-card-body { display: flex; flex: 1; flex-direction: column; padding: 12px 2px 2px; }
+.watch-title { margin: 0 0 7px; color: #0f172a; font-size: 17px; font-weight: 800; line-height: 1.32; }
+.watch-summary { margin: 0; color: #475569; font-size: 13px; line-height: 1.48; }
+.watch-attribution { margin-top: 12px; color: #64748b; font-size: 11px; line-height: 1.4; }
+.watch-attribution strong { color: #334155; }
+.watch-original { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin-top: 12px; padding: 8px 10px; border: 1px solid #bfdbfe; border-radius: 9px; background: #eff6ff; color: #075985; font-size: 12px; font-weight: 800; text-decoration: none; }
+.watch-original:hover { border-color: #0284c7; background: #e0f2fe; }
+.watch-note { margin: 0; padding: 13px 15px; border: 1px solid #e2e8f0; border-radius: 14px; background: #f8fafc; color: #475569; font-size: 12px; line-height: 1.5; }
+@media (min-width: 680px) {
+  body.mode-watch main#list.watch-feed { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 980px) {
+  body.mode-watch main#list.watch-feed { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .watch-hero { padding: 22px 20px; }
+  .watch-hero h1 { font-size: 29px; }
+  .watch-filters { flex-wrap: nowrap; overflow-x: auto; padding: 2px 0 5px; scrollbar-width: none; }
+  .watch-filters::-webkit-scrollbar { display: none; }
+}
+@media (max-width: 350px) {
+  .watch-player-instagram .instagram-media { min-width: 0 !important; }
+}
+
