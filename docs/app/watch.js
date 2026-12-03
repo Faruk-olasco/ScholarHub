@@ -49,7 +49,7 @@
   const TIKTOK_ID_RE = /^\d{15,22}$/;
   const categoryNames = { ai: "AI & apps", gadgets: "Gadgets & inventions", science: "Tech & science" };
   const filterOptions = [
-    { id: "all", label: "All videos" },
+    { id: "all", label: "For You" },
     { id: "youtube", label: "YouTube" },
     { id: "tiktok", label: "TikTok" }
   ];
@@ -247,18 +247,12 @@
 
   function visibleStatus() {
     if (feedNotice) return feedNotice;
-    if (feedLoading) return "Loading your rolling video pool…";
+    if (feedLoading) return "Finding your next Short…";
     if (feedMode === "daily") {
-      const configured = Number(rssChannelStatus.configured || 40);
-      const succeeded = Number(rssChannelStatus.succeeded || 0);
-      const failed = Number(rssChannelStatus.failed || 0);
-      const freshness = feedLastRssSyncAt
-        ? `YouTube RSS checked ${formatDateTime(feedLastRssSyncAt)} (${succeeded}/${configured} feeds)`
-        : "YouTube RSS sync is waiting for its first run";
-      const failures = failed ? ` · ${failed} feed${failed === 1 ? "" : "s"} missed` : "";
-      return `${feedItems.length} videos in the rolling pool · ${feedSourceCounts.youtube} YouTube + ${feedSourceCounts.tiktok} TikTok · ${freshness}${failures}.`;
+      if (Number(rssChannelStatus.failed || 0) > 0) return "A few channels couldn’t refresh. Your feed is still here.";
+      return feedLastRssSyncAt ? `Updated ${formatDateTime(feedLastRssSyncAt)}` : "Your feed is ready.";
     }
-    return "Showing starter clips until the first YouTube RSS sync. Set up the Worker, then run it from the admin panel.";
+    return "A few picks while your feed gets ready.";
   }
 
   function formatDateTime(value) {
@@ -279,7 +273,7 @@
   }
 
   function playerMarkup(clip, index) {
-    const title = clip.title || `${clip.platform} video ${index + 1}`;
+    const title = clip.title || `${clip.platform} short video`;
     const frameTitle = `${title} by ${clip.creator || "the original creator"} on ${clip.platform}`;
     const allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
     const loading = index === 0 ? "eager" : "lazy";
@@ -288,29 +282,73 @@
     </div>`;
   }
 
-  function clipMarkup(clip, index, total) {
-    const title = clip.title || `${clip.platform} video ${index + 1}`;
+  async function shareVideo(button) {
+    const url = button && button.dataset ? String(button.dataset.watchUrl || "") : "";
+    if (!url) return;
+    const title = button.dataset.watchTitle || "Short video";
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        await navigator.share({ title, url });
+        return;
+      }
+      if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(url);
+        const label = button.querySelector("[data-watch-share-label]");
+        if (label) {
+          const originalText = label.textContent;
+          label.textContent = "Copied";
+          window.setTimeout(() => { label.textContent = originalText; }, 1500);
+        }
+        return;
+      }
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+    }
+    try { window.open(url, "_blank", "noopener,noreferrer"); } catch (error) {}
+  }
+
+  function clipMarkup(clip, index) {
+    const title = clip.title || `${clip.platform} short video`;
     const category = categoryNames[clip.category] || "Daily mix";
     const detail = clip.duration ? `<span class="watch-duration"> · ${escapeHTML(clip.duration)}</span>` : "";
-    return `<article class="watch-reel" aria-label="Clip ${index + 1} of ${total}">
+    const actionLabel = `Open original on ${clip.platform}`;
+    return `<article class="watch-reel" aria-label="${escapeHTML(title)}">
       <div class="watch-reel-stage">
-        <div class="watch-reel-counter">${index + 1} <span>/ ${total}</span></div>
         ${playerMarkup(clip, index)}
+        <div class="watch-shorts-actions" role="group" aria-label="Video actions">
+          <a class="watch-shorts-action" href="${escapeHTML(clip.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="Open ${escapeHTML(clip.platform)} to like this video" title="Like on ${escapeHTML(clip.platform)}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 21h4V9H1v12zM23 10c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>
+            <span>Like</span>
+          </a>
+          <a class="watch-shorts-action" href="${escapeHTML(clip.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="Open ${escapeHTML(clip.platform)} to read comments" title="Comments on ${escapeHTML(clip.platform)}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 6h-2v9H5v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zM17 12V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z"/></svg>
+            <span>Comments</span>
+          </a>
+          <button type="button" class="watch-shorts-action" data-watch-share data-watch-url="${escapeHTML(clip.url)}" data-watch-title="${escapeHTML(title)}" aria-label="Share video">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7a3.4 3.4 0 0 0 0-1.39l7.05-4.11A3 3 0 1 0 15 5c0 .23.03.46.08.68L8.03 9.79a3 3 0 1 0 0 4.42l7.12 4.16c-.05.2-.07.41-.07.63a2.92 2.92 0 1 0 2.92-2.92z"/></svg>
+            <span data-watch-share-label>Share</span>
+          </button>
+          <a class="watch-shorts-action" href="${escapeHTML(clip.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="${escapeHTML(actionLabel)}" title="Open original video">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7h-2V6.41l-9.29 9.3-1.42-1.42L17.59 5H14V3zM5 5h6V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6h-2v6H5V5z"/></svg>
+            <span>Open</span>
+          </a>
+        </div>
       </div>
       <aside class="watch-reel-info">
         <div class="watch-reel-tags"><span class="watch-category">${escapeHTML(category)}</span><span class="watch-platform">${escapeHTML(clip.platform)}${detail}</span></div>
         <h2 class="watch-title">${escapeHTML(title)}</h2>
-        <p class="watch-summary">${escapeHTML(clip.summary || "Open the original post for its full title and details.")}</p>
-        <div class="watch-attribution">By <strong>${escapeHTML(clip.creator || "the creator shown in the player")}</strong></div>
-        <a class="watch-original" href="${escapeHTML(clip.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open original on ${escapeHTML(clip.platform)} <span aria-hidden="true">↗</span></a>
+        ${clip.summary ? `<p class="watch-summary">${escapeHTML(clip.summary)}</p>` : ""}
+        <div class="watch-attribution">By <strong>${escapeHTML(clip.creator || `${clip.platform} creator`)}</strong></div>
       </aside>
     </article>`;
   }
 
   function moreTileMarkup(remaining) {
     if (remaining <= 0) return "";
-    const amount = Math.min(BATCH_SIZE, remaining);
-    return `<section class="watch-more-tile" data-watch-more-tile aria-label="More videos"><div class="watch-more-card"><div class="watch-more-kicker">Rolling video pool</div><h2>Keep scrolling</h2><p>${remaining} more ${remaining === 1 ? "video" : "videos"} are waiting in your randomized feed.</p><button type="button" class="watch-more-button" data-watch-more>Load next ${amount}</button><span class="watch-more-hint">Videos are added in small batches so 500 embeds are not opened at once.</span></div></section>`;
+    if (typeof IntersectionObserver === "undefined") {
+      return `<section class="watch-more-tile" data-watch-more-tile aria-label="More videos"><button type="button" class="watch-more-button" data-watch-more>Keep watching</button></section>`;
+    }
+    return `<section class="watch-more-tile" data-watch-more-tile role="status" aria-label="Loading more Shorts"><span class="watch-infinite-spinner" aria-hidden="true"></span><span class="watch-more-label">Keep scrolling for more</span></section>`;
   }
 
   function starterStatusClass() {
@@ -370,13 +408,12 @@
     const allFiltered = poolForFilter();
     const shown = allFiltered.slice(0, visibleCount);
     const filterMarkup = filterOptions.map((option) => {
-      const count = option.id === "all" ? feedItems.length : feedItems.filter((clip) => clip.provider === option.id).length;
       const selected = option.id === activeFilter;
-      return `<button type="button" class="watch-filter${selected ? " on" : ""}" data-watch-filter="${option.id}" aria-pressed="${selected}">${option.label} <span>${count}</span></button>`;
+      return `<button type="button" class="watch-filter${selected ? " on" : ""}" data-watch-filter="${option.id}" aria-pressed="${selected}">${option.label}</button>`;
     }).join("");
-    const heroMeta = `${feedItems.length} ${feedItems.length === 1 ? "video" : "videos"} · ${feedMode === "daily" ? "rolling pool" : "starter preview"}`;
+    const heroMeta = feedMode === "daily" ? "Fresh picks · shuffled for you" : "YouTube · TikTok";
     const railContent = shown.length
-      ? shown.map((clip, index) => clipMarkup(clip, index, allFiltered.length)).join("")
+      ? shown.map((clip, index) => clipMarkup(clip, index)).join("")
       : '<div class="watch-empty">No videos match this filter. Try another platform.</div>';
     const remaining = Math.max(0, allFiltered.length - shown.length);
 
@@ -385,8 +422,8 @@
       <section class="watch-hero" aria-labelledby="watchHeading">
         <div class="watch-hero-copy">
           <div class="watch-kicker">ScholarHub · Watch</div>
-          <h1 id="watchHeading">Your rolling video mix.</h1>
-          <p>YouTube uploads arrive from approved channels; the pool is shuffled for each visit.</p>
+          <h1 id="watchHeading">Shorts</h1>
+          <p>Swipe or scroll to find your next short video.</p>
           <div class="watch-hero-meta">${escapeHTML(heroMeta)}</div>
         </div>
         <div class="watch-hero-actions">
@@ -396,11 +433,11 @@
       </section>
       <p class="${starterStatusClass()}" aria-live="polite">${escapeHTML(visibleStatus())}</p>
       <div class="watch-filters" role="group" aria-label="Filter Watch videos">${filterMarkup}</div>
-      <div class="watch-rail" role="region" aria-label="Randomized vertical video feed" tabindex="0">${railContent}${moreTileMarkup(remaining)}</div>
+      <div class="watch-rail" role="region" aria-label="Short video feed" tabindex="0">${railContent}${moreTileMarkup(remaining)}</div>
       <details class="watch-admin">
-        <summary>Admin · Optional TikTok links + YouTube RSS</summary>
+        <summary>Admin · Add TikTok links / refresh YouTube</summary>
         <div class="watch-admin-body">
-          <p>YouTube is collected automatically from 40 approved public channel feeds. To add TikTok clips, paste full post URLs or upload a TXT/CSV file with columns <code>url,title,creator,category</code>. An import replaces the manual link set, which stays available for 30 days. Duplicate video IDs are removed; expand short TikTok redirect URLs first.</p>
+          <p>YouTube videos arrive automatically from approved public channel feeds. To add TikTok clips, paste full post URLs or upload a TXT/CSV file with columns <code>url,title,creator,category</code>. A new import replaces the previous manual set. Duplicate video IDs are removed; expand short TikTok redirect URLs first.</p>
           <label class="watch-admin-label">Choose a text or CSV file <input type="file" accept=".txt,.csv,text/plain,text/csv" data-watch-file></label>
           <label class="watch-admin-label">Or paste manual video links <textarea rows="7" spellcheck="false" placeholder="https://www.tiktok.com/@creator/video/1234567890123456789" data-watch-urls></textarea></label>
           <label class="watch-admin-label">Admin token <input type="password" autocomplete="off" placeholder="Paste the private Cloudflare WATCH_ADMIN_TOKEN" data-watch-token></label>
@@ -408,7 +445,7 @@
           <p class="watch-admin-status" data-watch-admin-status aria-live="polite">The token is sent over HTTPS for an admin action only and is not saved in browser storage.</p>
         </div>
       </details>
-      <p class="watch-note">YouTube RSS seeds a rolling pool of up to 500 recent uploads from 40 approved channels; the number of newly published videos varies by channel. TikTok links are optional and added manually. No YouTube Data API key is used. The first player loads eagerly; additional official players load in small batches as you scroll. Some videos may not play if deleted, private, region-restricted, or embedding is disabled.</p>`;
+      <p class="watch-note">Fresh YouTube videos are collected from public channel feeds and shuffled for each visit. TikTok clips can be added manually. Videos play from their original platforms and may be unavailable if removed, private, region-restricted, or embedding is disabled.</p>`;
     const adminPanel = container.querySelector(".watch-admin");
     if (adminPanel && keepAdminOpen) adminPanel.open = true;
 
@@ -424,6 +461,9 @@
     });
     container.querySelectorAll("[data-watch-more]").forEach((button) => {
       button.addEventListener("click", () => loadNextBatch(container));
+    });
+    container.querySelectorAll("[data-watch-share]").forEach((button) => {
+      button.addEventListener("click", () => { void shareVideo(button); });
     });
     container.querySelectorAll("[data-watch-exit]").forEach((button) => {
       button.addEventListener("click", () => {
@@ -483,7 +523,7 @@
     } else {
       feedItems = starterClips.slice();
       feedMode = "starter";
-      feedNotice = "No rolling pool has been collected yet. Run the first YouTube RSS sync in the admin panel.";
+      feedNotice = "More Shorts are on the way. Check back in a little while.";
     }
     visibleCount = BATCH_SIZE;
   }
@@ -491,7 +531,7 @@
   async function loadDailyPool(container, userRefresh) {
     if (feedLoading) return;
     feedLoading = true;
-    feedNotice = userRefresh ? "Checking for new uploads and refreshing the rolling pool…" : "Loading your rolling video pool…";
+    feedNotice = userRefresh ? "Looking for something new…" : "Finding your next Short…";
     const sequence = ++feedRequestSequence;
     if (canRender(container)) render(container, { preserveScroll: true });
     try {
@@ -502,8 +542,8 @@
       if (sequence !== feedRequestSequence) return;
       if (feedMode !== "daily") {
         feedItems = starterClips.slice();
-        feedNotice = "Rolling feed service unavailable; showing starter clips. Complete the Cloudflare setup and try again.";
-      } else feedNotice = "Refresh failed; keeping the rolling pool already loaded.";
+        feedNotice = "Couldn’t load the full feed. Showing a few picks for now; try Refresh again soon.";
+      } else feedNotice = "Couldn’t refresh right now. Showing videos already loaded.";
     } finally {
       feedLoading = false;
       if (canRender(container)) render(container, { resetScroll: !!userRefresh });
@@ -618,7 +658,7 @@
         feedItems = shuffle(Array.from(merged.values()));
         feedMode = "daily";
       }
-      feedNotice = `${saved} manual link${saved === 1 ? "" : "s"} saved. The YouTube RSS pool is unchanged.`;
+      feedNotice = "Your manual videos are saved. The YouTube feed is unchanged.";
       visibleCount = BATCH_SIZE;
       activeFilter = "all";
       render(container, { resetScroll: true });
