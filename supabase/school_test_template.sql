@@ -6,7 +6,9 @@
 --      (PostgreSQL automatically moves it into the private lock vault!)
 --   3. Keep `delay_result = false` so students see their score + corrections immediately
 --      (or set `true` ONLY if the school asks to hold scores until later).
---   4. At the bottom, set ONE School-Wide Teacher PIN (e.g. 'BFC-TEACH-8841')
+--   4. `starts_at` opens a 3-hour window for students to begin; their `duration_min` timer
+--      starts individually when they tap Start, and they may finish after the shared window closes.
+--   5. At the bottom, set ONE School-Wide Teacher PIN (e.g. 'BFC-TEACH-8841')
 --      and send the school:
 --        • Student Link: https://scholarhub.smartaiintel.com/app/?cbt=SCHOOL&school=Bright%20Future%20College
 --        • Teacher Link: https://scholarhub.smartaiintel.com/results/   (PIN: BFC-TEACH-8841)

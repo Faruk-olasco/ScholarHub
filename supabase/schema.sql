@@ -134,9 +134,13 @@ create table if not exists cbt_sessions (
   review_min   int not null default 30,
   n_questions  int not null default 40,
   leaderboard  boolean not null default false, -- true = generate 16-hour Top 10 leaderboard for this subject
+  has_password boolean not null default false,
+  delay_result boolean not null default false,
   active       boolean default true,
   created_at   timestamptz default now()
 );
+alter table cbt_sessions add column if not exists has_password boolean not null default false;
+alter table cbt_sessions add column if not exists delay_result boolean not null default false;
 create index if not exists cbt_sessions_starts_idx on cbt_sessions (starts_at);
 create index if not exists cbt_sessions_exam_idx   on cbt_sessions (exam, active, starts_at);
 create index if not exists cbt_sessions_school_idx on cbt_sessions (exam, school, starts_at);
@@ -187,8 +191,10 @@ create policy "public read live cbt_questions" on cbt_questions for select using
     select 1 from cbt_sessions s
     where s.id = cbt_questions.session_id
       and s.active = true
-      and now() >= s.starts_at - interval '2 minutes'
-      and now() <= s.starts_at + (s.duration_min + s.review_min + 5) * interval '1 minute'
+      and s.has_password = false
+      and s.delay_result = false
+      and now() >= s.starts_at
+      and now() < s.starts_at + interval '3 hours'
   )
 );
 
