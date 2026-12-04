@@ -19,11 +19,13 @@ const SHARE_BASE = (window.SHARE_URL || "").replace(/\/$/, "");
 function shareLink(i) {
   const base = SHARE_BASE || location.origin;
   if (!i || i.id === undefined || i.id === null) return (i && i.url) || base;
+  // Preserve the query-string format handled by the existing scholarhub-preview Worker.
   if (i._sec) {
     const table = i._sec === "jobs" ? "jobs" : i._sec === "tech" ? "tech_news" : "school_news";
-    return `${base}/share/n/${table}/${encodeURIComponent(i.id)}`;
+    const ref = `${table}:${i.id}`;
+    return `${base}/?n=${encodeURIComponent(ref)}`;
   }
-  return `${base}/share/s/${encodeURIComponent(i.id)}`;
+  return `${base}/?s=${encodeURIComponent(i.id)}`;
 }
 
 async function openUrl(url) {
