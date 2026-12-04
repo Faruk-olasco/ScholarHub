@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <title>ScholarHub</title>
-<link rel="stylesheet" href="app.css?v=163">
+<link rel="stylesheet" href="app.css?v=176">
 </head>
 <body>
 <div id="boot"><div class="boot-logo">🎓</div><div class="boot-name">Scholar<span>Hub</span></div><div class="boot-sub">Loading opportunities…</div></div>
@@ -80,6 +80,8 @@
     <label id="nRegionWrap">For which region? <select id="nRegion"><option value="">🌍 Worldwide (all)</option></select></label>
     <label class="row"><input type="checkbox" id="nDeadlines"> <span><b>Deadline reminders</b> – a daily countdown for the last 14 days before the deadline of anything you've saved or added to your Plan</span></label>
     <p class="muted" id="nHint" style="font-size:12px"></p>
+    <p class="muted" style="font-size:12px">Privacy policy: <a href="#" id="privacyPolicyLink">View policy</a></p>
+    <button id="privacyOptionsBtn" class="ghost hidden" type="button" style="width:100%;margin-top:10px">Ad privacy options</button>
     <div class="row gap"><button id="aCancel" class="ghost">Close</button><button id="aSave">Save</button></div>
   </div>
 </div>
@@ -90,6 +92,7 @@
   <button data-tab="official" class="c-off"><i>🏛</i>Official</button>
   <button data-tab="news" class="c-news"><i>🏫</i>School News</button>
   <button data-tab="tech" class="c-tech"><i>💻</i>Tech</button>
+  <button data-tab="watch" class="c-watch"><i>▶️</i>Watch</button>
   <button data-tab="saved" class="c-saved"><i>★</i>Saved</button>
   <button data-tab="plan" class="c-plan"><i>📝</i>Plan</button>
   <button id="alertsBtn" class="c-bell"><i>🔔</i>Alerts</button>
@@ -97,8 +100,9 @@
 
 <script src="vendor/capacitor.js"></script>
 <script src="vendor/admob.js"></script>
-<script src="config.js"></script>
-<script src="app.js?v=163"></script>
+<script src="config.js?v=176"></script>
+<script src="watch.js?v=176"></script>
+<script src="app.js?v=176"></script>
 <script src="cbt.js?v=163"></script>
 <script src="forum.js?v=163"></script>
 </body>

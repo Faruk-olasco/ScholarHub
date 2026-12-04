@@ -1,12 +1,26 @@
 #!/usr/bin/env bash
 # Run once after `npm install && npx cap add android`. Injects the AdMob App ID and app name into the Android project.
 set -e
-ADMOB_APP_ID="${ADMOB_APP_ID:-ca-app-pub-3940256099942544~3347511713}"   # Google's TEST App ID; replace with yours
+ADMOB_APP_ID="${ADMOB_APP_ID:-ca-app-pub-3940256099942544~3347511713}"   # Google's TEST App ID; production releases must supply the real App ID
 MANIFEST=android/app/src/main/AndroidManifest.xml
-if ! grep -q APPLICATION_ID "$MANIFEST"; then
-  sed -i 's#</application>#    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="'"$ADMOB_APP_ID"'"/>\n    </application>#' "$MANIFEST"
-  echo "AdMob App ID injected: $ADMOB_APP_ID"
-fi
+python3 - "$MANIFEST" "$ADMOB_APP_ID" <<'PY_ADMOB'
+import pathlib, re, sys
+path, app_id = pathlib.Path(sys.argv[1]), sys.argv[2]
+text = path.read_text()
+pattern = re.compile(r'<meta-data(?=[^>]*android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID")[^>]*>', re.S)
+match = pattern.search(text)
+if match:
+    tag = match.group(0)
+    if re.search(r'android:value="[^"]*"', tag):
+        tag = re.sub(r'android:value="[^"]*"', 'android:value="' + app_id + '"', tag, count=1)
+    else:
+        tag = tag[:-1].rstrip() + ' android:value="' + app_id + '"/>'
+    text = text[:match.start()] + tag + text[match.end():]
+else:
+    text = text.replace('</application>', '    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="' + app_id + '"/>\n    </application>', 1)
+path.write_text(text)
+print("AdMob App ID set:", app_id)
+PY_ADMOB
 # Android 11+ needs <queries> to open http links in an external browser
 if ! grep -q '<queries>' "$MANIFEST"; then
   sed -i 's#</manifest>#    <queries>\n        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>\n        <intent><action android:name="android.support.customtabs.action.CustomTabsService"/></intent>\n    </queries>\n</manifest>#' "$MANIFEST"

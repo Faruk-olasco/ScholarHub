@@ -170,7 +170,7 @@ async function openById(id) {
 function idFromUrl(u) { try { return new URL(u).searchParams.get("s"); } catch (e) { return null; } }
 
 const $ = (s) => document.querySelector(s);
-const state = { tab: "all", region: "", newOnly: 0, q: "", level: "", field: "", funding: "", tier: "", country: "", added: 0, dlFrom: "", dlTo: "", expired: 0, jobKind: "", offset: 0, items: [], total: 0, detailOpens: 0 };
+const state = { tab: "all", region: "", newOnly: 0, q: "", level: "", field: "", funding: "", tier: "", country: "", added: 0, dlFrom: "", dlTo: "", expired: 0, jobKind: "", offset: 0, items: [], total: 0 };
 const saved = new Set(JSON.parse(localStorage.getItem("saved") || "[]"));
 const savedItems = JSON.parse(localStorage.getItem("savedItems") || "{}");
 // My Plan: personal to-do list + per-scholarship notes (stored on the phone only)
@@ -241,27 +241,136 @@ function openNotifSheet() {
 }
 
 // ---------- AdMob ----------
+let adsCanRequest = false;
+let adsInitialized = false;
+let bannerShown = false;
+let bannerHidden = false;
+let bannerHeight = 0;
+let bannerTask = null;
+let adListenersAdded = false;
+let appOpenStarted = false;
+const setAdH = (height) => document.documentElement.style.setProperty("--ad-h", Math.max(0, Math.round(height || 0)) + "px");
+const isWatchActive = () => state.tab === "watch" || document.body.classList.contains("mode-watch");
+const canShowBannerInCurrentView = () => !!(isNative && AdMob && adsCanRequest && adsInitialized && window.ADMOB && window.ADMOB.bannerEnabled !== false && window.ADMOB.bannerId && (!isWatchActive() || window.ADMOB.bannerInWatch === true));
+function hideBootScreen() {
+  const boot = $("#boot");
+  if (boot) { boot.classList.add("out"); setTimeout(() => boot.remove(), 350); }
+}
+function syncPrivacyOptionsButton(info) {
+  const button = $("#privacyOptionsBtn");
+  if (!button) return;
+  const required = String(info && info.privacyOptionsRequirementStatus || "").toUpperCase() === "REQUIRED";
+  button.classList.toggle("hidden", !isNative || !required);
+}
+async function concealBanner() {
+  setAdH(0);
+  if (!bannerShown || bannerHidden || !AdMob) return;
+  bannerHidden = true;
+  try { await AdMob.hideBanner(); }
+  catch (e) {
+    try { await AdMob.removeBanner(); bannerShown = false; bannerHidden = false; }
+    catch (e2) { console.warn("could not hide banner", e2); }
+  }
+}
+async function createBanner() {
+  if (!canShowBannerInCurrentView()) { setAdH(0); return; }
+  if (bannerTask) { await bannerTask; return; }
+  bannerTask = (async () => {
+    setAdH(bannerHeight || 62);
+    try {
+      await AdMob.showBanner({ adId: window.ADMOB.bannerId, adSize: "ADAPTIVE_BANNER", position: "BOTTOM_CENTER", margin: 0, isTesting: !!window.ADMOB.testing });
+      bannerShown = true;
+      bannerHidden = false;
+      if (!canShowBannerInCurrentView()) await concealBanner();
+    } catch (e) {
+      bannerShown = false;
+      bannerHidden = false;
+      setAdH(0);
+      console.warn("banner ad", e);
+    }
+  })();
+  try { await bannerTask; } finally { bannerTask = null; }
+}
+async function syncAdVisibility() {
+  if (!canShowBannerInCurrentView()) { await concealBanner(); return; }
+  setAdH(bannerHeight || 62);
+  if (!bannerShown) { await createBanner(); return; }
+  if (bannerHidden) {
+    try { await AdMob.resumeBanner(); bannerHidden = false; }
+    catch (e) {
+      bannerShown = false; bannerHidden = false;
+      await createBanner();
+    }
+  }
+}
+function attachBannerListeners() {
+  if (!AdMob || adListenersAdded) return;
+  adListenersAdded = true;
+  const onSize = (size) => {
+    let height = size && size.height ? size.height : 0;
+    if (height > 130) height /= window.devicePixelRatio || 1;
+    if (height > 0) {
+      bannerHeight = Math.round(height + 2);
+      setAdH(canShowBannerInCurrentView() ? bannerHeight : 0);
+    }
+  };
+  AdMob.addListener("bannerAdSizeChanged", onSize);
+  AdMob.addListener("bannerAdLoaded", () => {});
+  AdMob.addListener("bannerAdFailedToLoad", () => {
+    bannerShown = false; bannerHidden = false; bannerHeight = 0;
+    setAdH(0);
+  });
+}
+async function startAdServices() {
+  if (!isNative || !AdMob || !adsCanRequest) return;
+  if (!adsInitialized) {
+    await AdMob.initialize({ initializeForTesting: !!(window.ADMOB && window.ADMOB.testing) });
+    adsInitialized = true;
+  }
+  attachBannerListeners();
+  await syncAdVisibility();
+  if (window.ADMOB && window.ADMOB.interstitialEnabled === true && window.ADMOB.interstitialId) {
+    try { await AdMob.prepareInterstitial({ adId: window.ADMOB.interstitialId, isTesting: !!window.ADMOB.testing }); }
+    catch (e) { console.warn("interstitial prepare", e); }
+  }
+  if (window.ADMOB && window.ADMOB.nativeEnabled === true) initNativeAds();
+  if (window.ADMOB && window.ADMOB.appOpenEnabled !== false && window.ADMOB.appOpenId && !appOpenStarted) {
+    appOpenStarted = true;
+    initAppOpen();
+  }
+}
 async function initAds() {
   if (!isNative || !AdMob) return;
   try {
-    await AdMob.initialize({ initializeForTesting: window.ADMOB.testing });
-    // Consent (GDPR/UMP) \u2013 required by Google for EEA users
-    try {
-      const consent = await AdMob.requestConsentInfo();
-      if (consent.isConsentFormAvailable && consent.status === "REQUIRED") await AdMob.showConsentForm();
-    } catch (e) { console.warn("consent", e); }
-    // Reserve space for the banner BEFORE it appears so it never covers the tab bar; refine when the real size arrives
-    const setAdH = (h) => document.documentElement.style.setProperty("--ad-h", Math.round(h) + "px");
-    setAdH(62);
-    const onSize = (s) => { let h = s && s.height ? s.height : 0; if (h > 130) h = h / (window.devicePixelRatio || 1); if (h > 0) setAdH(h + 2); };
-    AdMob.addListener("bannerAdSizeChanged", onSize);
-    AdMob.addListener("bannerAdLoaded", () => {});
-    AdMob.addListener("bannerAdFailedToLoad", () => setAdH(0));
-    await AdMob.showBanner({ adId: window.ADMOB.bannerId, adSize: "ADAPTIVE_BANNER", position: "BOTTOM_CENTER", margin: 0, isTesting: window.ADMOB.testing });
-    await AdMob.prepareInterstitial({ adId: window.ADMOB.interstitialId, isTesting: window.ADMOB.testing });
-  } catch (e) { console.warn("AdMob init failed", e); }
-  initNativeAds(); initAppOpen();
+    // UMP must be refreshed before requesting ads; fail closed if consent state cannot be checked.
+    let consent = await AdMob.requestConsentInfo();
+    if (consent.isConsentFormAvailable && consent.status === "REQUIRED") consent = await AdMob.showConsentForm();
+    syncPrivacyOptionsButton(consent);
+    adsCanRequest = !!consent.canRequestAds;
+    if (!adsCanRequest) { setAdH(0); hideBootScreen(); return; }
+    await startAdServices();
+  } catch (e) {
+    adsCanRequest = false;
+    setAdH(0);
+    hideBootScreen();
+    console.warn("consent/AdMob init failed; ads disabled", e);
+  }
 }
+async function showAdPrivacyOptions() {
+  if (!isNative || !AdMob || typeof AdMob.showPrivacyOptionsForm !== "function") return;
+  try {
+    await AdMob.showPrivacyOptionsForm();
+    const consent = await AdMob.requestConsentInfo();
+    syncPrivacyOptionsButton(consent);
+    adsCanRequest = !!consent.canRequestAds;
+    if (adsCanRequest) await startAdServices();
+    else { await concealBanner(); setAdH(0); }
+  } catch (e) { console.warn("privacy options", e); }
+}
+const privacyOptionsButton = $("#privacyOptionsBtn");
+if (privacyOptionsButton) privacyOptionsButton.onclick = showAdPrivacyOptions;
+const privacyPolicyLink = $("#privacyPolicyLink");
+if (privacyPolicyLink) privacyPolicyLink.onclick = (event) => { event.preventDefault(); openUrl(window.PRIVACY_URL); };
 // ---- Native (in-feed) ads: real ad cards between scholarship cards, rendered by the Google SDK ----
 let nativeFeed = null;
 // same look as our cards: white, 14px corners, thin border, bold dark title, grey body, blue button
@@ -269,7 +378,7 @@ const AD_CARD_STYLE = { backgroundColor: "#ffffff", cornerRadius: 14, borderColo
 function collapseAdSlot(ev) { const el = document.querySelector(`capacitor-admob-native[slot-key="${ev.slotKey}"]`); if (el && el.parentElement) el.parentElement.style.display = "none"; }
 const AdMobJS = window.capacitorStripe || window.capacitorAdMob; // JS helpers bundled from the plugin (vendor/admob.js)
 async function initNativeAds() {
-  if (!isNative || !AdMobJS || !AdMobJS.NativeAdFeed || !(window.ADMOB.nativeId || window.ADMOB.testing)) return;
+  if (!isNative || !adsCanRequest || !window.ADMOB || window.ADMOB.nativeEnabled !== true || !AdMobJS || !AdMobJS.NativeAdFeed || !(window.ADMOB.nativeId || window.ADMOB.testing)) return;
   try {
     nativeFeed = await AdMobJS.NativeAdFeed.create({
       feedId: "list", adId: window.ADMOB.nativeId, isTesting: window.ADMOB.testing, template: AdMobJS.NativeAdTemplate.Medium,
@@ -280,7 +389,7 @@ async function initNativeAds() {
     // native ads float above the page \u2013 hide them whenever a sheet (detail/filters/alerts/admin) is open
     const sheets = document.querySelectorAll(".sheet");
     let paused = false;
-    const sync = async () => { const open = [...sheets].some((x) => !x.classList.contains("hidden")); if (open && !paused) { paused = true; try { await nativeFeed.pause(); } catch (e) {} } else if (!open && paused) { paused = false; try { nativeFeed.resume(); } catch (e) {} } };
+    const sync = async () => { const open = state.tab === "watch" || document.body.classList.contains("mode-watch") || [...sheets].some((x) => !x.classList.contains("hidden")); if (open && !paused) { paused = true; try { await nativeFeed.pause(); } catch (e) {} } else if (!open && paused) { paused = false; try { nativeFeed.resume(); } catch (e) {} } };
     new MutationObserver(sync).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["class"] });
     document.addEventListener("visibilitychange", sync);
     if (state.tab === "forum" && window.FORUM && FORUM.renderIfIdle) FORUM.renderIfIdle();
@@ -288,11 +397,11 @@ async function initNativeAds() {
   } catch (e) { console.warn("native ads", e); nativeFeed = null; }
   initDetailAd();
 }
-const nativeSlot = (i) => (nativeFeed ? `<div class="card ad-slot"><capacitor-admob-native feed-id="list" slot-key="ad-${esc(i.id)}" style="display:block;height:300px"></capacitor-admob-native></div>` : "");
+const nativeSlot = (i) => (nativeFeed && state.tab !== "watch" ? `<div class="card ad-slot"><div class="ad-attribution">Ad · Sponsored</div><capacitor-admob-native feed-id="list" slot-key="ad-${esc(i.id)}" style="display:block;height:300px"></capacitor-admob-native></div>` : "");
 // ---- One ad inside the detail sheet (under the description, above the Apply button). Separate feed so it is not paused with the list ads.
 let detailFeed = null;
 async function initDetailAd() {
-  if (!isNative || !AdMobJS || !AdMobJS.NativeAdFeed || !(window.ADMOB.nativeId || window.ADMOB.testing)) return;
+  if (!isNative || !adsCanRequest || !window.ADMOB || window.ADMOB.nativeEnabled !== true || !AdMobJS || !AdMobJS.NativeAdFeed || !(window.ADMOB.nativeId || window.ADMOB.testing)) return;
   try {
     detailFeed = await AdMobJS.NativeAdFeed.create({ feedId: "detail", adId: window.ADMOB.nativeId, isTesting: window.ADMOB.testing, template: AdMobJS.NativeAdTemplate.Medium, style: AD_CARD_STYLE });
     try { detailFeed.addListener(AdMobJS.NativeAdPluginEvents.FailedToLoad, collapseAdSlot); } catch (e) {}
@@ -301,41 +410,70 @@ async function initDetailAd() {
     let paused = false;
     const sync = async () => {
       if ($("#detail").classList.contains("hidden")) document.querySelectorAll('capacitor-admob-native[feed-id="detail"]').forEach((el) => el.parentElement && el.parentElement.remove()); // sheet closed -> drop the ad
-      const cover = document.hidden || others.some((x) => !x.classList.contains("hidden")); if (cover && !paused) { paused = true; try { await detailFeed.pause(); } catch (e) {} } else if (!cover && paused) { paused = false; try { detailFeed.resume(); } catch (e) {} } };
+      const cover = document.hidden || state.tab === "watch" || document.body.classList.contains("mode-watch") || others.some((x) => !x.classList.contains("hidden")); if (cover && !paused) { paused = true; try { await detailFeed.pause(); } catch (e) {} } else if (!cover && paused) { paused = false; try { detailFeed.resume(); } catch (e) {} } };
     new MutationObserver(sync).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["class"] });
     document.addEventListener("visibilitychange", sync);
   } catch (e) { console.warn("detail ad", e); detailFeed = null; }
 }
-const detailSlot = (i) => (detailFeed ? `<div class="card ad-slot" style="margin:14px 0"><capacitor-admob-native feed-id="detail" slot-key="d-${esc(i.id)}" style="display:block;height:300px"></capacitor-admob-native></div>` : "");
+const detailSlot = (i) => (detailFeed && state.tab !== "watch" ? `<div class="card ad-slot" style="margin:14px 0"><div class="ad-attribution">Ad · Sponsored</div><capacitor-admob-native feed-id="detail" slot-key="d-${esc(i.id)}" style="display:block;height:300px"></capacitor-admob-native></div>` : "");
 // ---- App Open ad: cold launch (behind a short branded loading screen) + when the user comes back to the app ----
 function initAppOpen() {
   const load = AdMob && (AdMob.loadAppOpen || AdMob.prepareAppOpen); // plugin v8 = loadAppOpen
-  if (!isNative || !AdMob || !load || !window.ADMOB.appOpenId || !CapApp) return;
+  if (!isNative || !AdMob || !adsCanRequest || !load || !window.ADMOB.appOpenId || window.ADMOB.appOpenEnabled === false || !CapApp) return;
   const opts = { adId: window.ADMOB.testing ? "ca-app-pub-3940256099942544/9257395921" : window.ADMOB.appOpenId };
-  let ready = false, lastShown = 0;
-  const prep = () => load.call(AdMob, opts).then(() => (ready = true)).catch(() => (ready = false));
-  const show = async () => { ready = false; try { await AdMob.showAppOpen(); lastShown = Date.now(); } catch (e) {} prep(); };
-  // cold launch: wait up to 4s for the ad behind the loading screen; if it isn't ready by then, start the app without it
+  const launchKey = "ad:appOpen:launches";
+  const launchesBeforeThis = Number(localStorage.getItem(launchKey) || 0);
+  localStorage.setItem(launchKey, String(launchesBeforeThis + 1));
+  const eligible = launchesBeforeThis >= 2; // defer app-open ads until the user has opened the app a few times
+  const launchStartedAt = Date.now();
   const boot = $("#boot");
-  const hideBoot = () => { if (boot) { boot.classList.add("out"); setTimeout(() => boot.remove(), 350); } };
-  let done = false;
-  const finish = () => { if (!done) { done = true; hideBoot(); } };
-  prep().then(() => { if (!done && ready) { done = true; show().finally(hideBoot); } else finish(); });
-  setTimeout(finish, 4000);
+  const canShowAppOpen = () => state.tab === "all" && !isWatchActive() && !document.body.classList.contains("cbt-test") && !document.querySelector(".sheet:not(.hidden)");
+  const MAX_AGE_MS = 4 * 60 * 60 * 1000;
+  const MIN_GAP_MS = 20 * 60 * 1000;
+  let ready = false, loadedAt = 0, showing = false;
+  let lastShown = Number(localStorage.getItem("ad:appOpen:lastShown") || 0);
+  const prep = () => load.call(AdMob, opts).then(() => { ready = true; loadedAt = Date.now(); }).catch(() => { ready = false; loadedAt = 0; });
+  const show = async () => {
+    if (!eligible || !adsCanRequest || !canShowAppOpen() || showing) return;
+    if (!ready || Date.now() - loadedAt > MAX_AGE_MS) { ready = false; void prep(); return; }
+    showing = true; ready = false;
+    try { await AdMob.showAppOpen(); lastShown = Date.now(); localStorage.setItem("ad:appOpen:lastShown", String(lastShown)); }
+    catch (e) { console.warn("app-open ad", e); }
+    finally { showing = false; void prep(); }
+  };
+  // App-open ads use the loading screen only; if the app is ready first, never show one late over content.
+  const doneLoading = { value: false };
+  const finish = () => { if (!doneLoading.value) { doneLoading.value = true; hideBootScreen(); } };
+  if (!eligible) { void prep(); finish(); }
+  else {
+    prep().then(() => {
+      const cooldown = lastShown ? Date.now() - lastShown >= MIN_GAP_MS : true;
+      if (!doneLoading.value && boot && document.body.contains(boot) && !boot.classList.contains("out") && ready && cooldown && canShowAppOpen()) { doneLoading.value = true; void show().finally(hideBootScreen); }
+      else finish();
+    });
+    setTimeout(finish, 4000);
+  }
   CapApp.addListener("appStateChange", async ({ isActive }) => {
-    if (!isActive) return;
-    if (ready && Date.now() - lastShown > 20 * 60000) await show(); else if (!ready) prep();
+    if (!isActive || !eligible) return;
+    if (!canShowAppOpen()) { if (!ready || Date.now() - loadedAt > MAX_AGE_MS) void prep(); return; }
+    const reference = lastShown || launchStartedAt;
+    if (ready && Date.now() - loadedAt <= MAX_AGE_MS && Date.now() - reference >= MIN_GAP_MS) await show();
+    else if (!ready || Date.now() - loadedAt > MAX_AGE_MS) void prep();
   });
 }
-// Interstitial: first scholarship opened / tab switch / 2nd+ "Load more" in this session, then at most one every M minutes (all triggers share the cap)
-// (never on app launch itself \u2013 AdMob policy forbids interstitials on load)
+// Existing interstitial placements are retained on ordinary app flows; the Watch guard is intentional and unconditional.
 let lastInterstitialAt = 0;
+let interstitialShowing = false;
 async function maybeInterstitial() {
-  state.detailOpens++;
-  if (!isNative || !AdMob) return;
+  if (!isNative || !AdMob || !adsCanRequest || !window.ADMOB || window.ADMOB.interstitialEnabled !== true || !window.ADMOB.interstitialId || isWatchActive() || interstitialShowing) return;
   const gapMs = (window.ADMOB.interstitialMinGapMin || 10) * 60000;
   if (lastInterstitialAt && Date.now() - lastInterstitialAt < gapMs) return;
-  try { await AdMob.showInterstitial(); lastInterstitialAt = Date.now(); await AdMob.prepareInterstitial({ adId: window.ADMOB.interstitialId, isTesting: window.ADMOB.testing }); } catch (e) {}
+  interstitialShowing = true;
+  try {
+    await AdMob.showInterstitial();
+    lastInterstitialAt = Date.now();
+    await AdMob.prepareInterstitial({ adId: window.ADMOB.interstitialId, isTesting: !!window.ADMOB.testing });
+  } catch (e) {} finally { interstitialShowing = false; }
 }
 
 // ---------- data (Supabase PostgREST, read-only with the anon key) ----------
@@ -373,6 +511,17 @@ let loadSeq = 0;
 async function load(reset = true) {
   const seq = ++loadSeq; // ignore responses from older requests (fixes unrelated results while typing)
   if (reset) { state.offset = 0; state.items = []; $("#list").innerHTML = '<div class="loading">Loading opportunities\u2026</div>'; }
+  if (state.tab !== "watch") $("#list").classList.remove("watch-feed");
+  if (state.tab === "watch") {
+    const feed = window.SCHOLARHUB_WATCH;
+    state.items = []; state.total = feed ? feed.count : 0; state.offset = state.total;
+    $("#more").classList.add("hidden");
+    if (feed) feed.render($("#list"));
+    else $("#list").innerHTML = '<div class="empty">The Watch feed could not be loaded. Try switching away and back.</div>';
+    setOffline(false);
+    syncAdVisibility();
+    return;
+  }
   if (reset && state.tab === "all") loadAnnouncement();
   if (state.tab === "cbt") { if (window.CBT) await CBT.show(); return; }   // CBT Practice page is drawn by cbt.js
   if (state.tab === "forum") { if (window.FORUM) await FORUM.show(); return; } // Student Forum is drawn by forum.js
@@ -465,8 +614,8 @@ function renderNews() {
   $("#more").classList.toggle("hidden", state.offset >= state.total);
 }
 function openNewsDetail(i) {
+  if (!isWatchActive()) void maybeInterstitial(); // retain the existing break-point placement; the interstitial helper also fails closed in Watch
   const sec = i._sec || state.tab; // section the item belongs to (works from Saved too)
-  maybeInterstitial(); // deliberate open = natural break point (same rule as scholarship cards)
   const pill = KIND_PILL[i.kind] ? `<span class="ntype ${KIND_PILL[i.kind][1]}" style="position:static;margin-left:8px">${KIND_PILL[i.kind][0]}</span>` : i.tier === "official" ? '<span class="ntype off" style="position:static;margin-left:8px">Official</span>' : "";
   const host = (() => { try { return new URL(i.url).hostname.replace(/^www\./, ""); } catch (e) { return ""; } })();
   $("#detailBody").innerHTML = `<div class="detail">${mediaHtml(i, true)}
@@ -496,10 +645,12 @@ function setMode() {
   document.body.classList.toggle("mode-news", isNewsTab());
   document.body.classList.toggle("mode-cbt", state.tab === "cbt"); if (state.tab !== "cbt") document.body.classList.remove("cbt-test");
   document.body.classList.toggle("mode-forum", state.tab === "forum");
-  document.querySelectorAll(".hubbtn").forEach((b) => b.classList.toggle("on", (state.tab === "news" && b.id === "newsBtn") || (state.tab === "tech" && b.id === "techBtn") || (state.tab === "jobs" && b.id === "jobsBtn") || (state.tab === "cbt" && b.id === "cbtBtn") || (state.tab === "forum" && b.id === "forumBtn") || (!isNewsTab() && state.tab !== "cbt" && state.tab !== "forum" && b.id === "schBtn")));
+  document.body.classList.toggle("mode-watch", state.tab === "watch");
+  document.querySelectorAll(".hubbtn").forEach((b) => b.classList.toggle("on", (state.tab === "news" && b.id === "newsBtn") || (state.tab === "tech" && b.id === "techBtn") || (state.tab === "jobs" && b.id === "jobsBtn") || (state.tab === "cbt" && b.id === "cbtBtn") || (state.tab === "forum" && b.id === "forumBtn") || (!isNewsTab() && state.tab !== "cbt" && state.tab !== "forum" && state.tab !== "watch" && b.id === "schBtn")));
   if (state.tab === "jobs" || state.tab === "cbt" || state.tab === "forum") document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on")); // Jobs / CBT / Forum have no bottom tab
   const jk = $("#jobKindBar"); if (jk) jk.classList.toggle("hidden", state.tab !== "jobs");
   const q = $("#q"); if (q) q.placeholder = state.tab === "news" ? "Search school news, e.g. UNILAG admission list\u2026" : state.tab === "tech" ? "Search tech updates, e.g. AI, Starlink\u2026" : state.tab === "jobs" ? "Search jobs, e.g. graduate trainee, Lagos, remote\u2026" : "Search scholarships, e.g. PhD Canada\u2026";
+  syncAdVisibility();
 }
 
 // ---------- Play Store update prompt (Google's in-app update sheet; only works for installs that came from Play) ----------
@@ -717,7 +868,7 @@ function renderPlan() {
   list.querySelectorAll("[data-ndel]").forEach((el) => (el.onclick = (e) => { e.preventDefault(); if (!confirm("Delete this note?")) return; delete notes[el.dataset.ndel]; savePlan(); editingNote = null; renderPlan(); }));
 }
 function openDetail(i) {
-  maybeInterstitial();
+  if (!isWatchActive()) void maybeInterstitial(); // the existing detail-open placement is excluded from Watch
   $("#detailBody").innerHTML = `<div class="detail">${mediaHtml(i, true)}
     <h2>${esc(i.title)}</h2>${deadlineHtml(i.deadline)}${tags(i)}
     <p>${esc(i.summary)}</p>
@@ -797,7 +948,7 @@ $("#list").addEventListener("click", (e) => {
   const i = state.items.find((x) => x.id === card.dataset.id); if (i) openDetail(i);
 });
 let loadMoreTaps = 0;
-$("#more").onclick = async () => { await load(false); if (++loadMoreTaps > 1) maybeInterstitial(); }; // natural break point: after the next page has loaded (never on the first "Load more")
+$("#more").onclick = async () => { await load(false); if (++loadMoreTaps > 1 && !isWatchActive()) void maybeInterstitial(); }; // preserve the existing later-page break-point; never fire from Watch
 function doSearch(closeKeyboard) {
   const q = $("#q").value.trim();
   if (q !== state.q) { state.q = q; load(true); }
@@ -817,17 +968,28 @@ async function refresh() {
 if ($("#refreshBtn")) $("#refreshBtn").onclick = refresh;
 // pull-to-refresh (only when scrolled to the top)
 let ptrY = 0, ptrOn = false;
-document.addEventListener("touchstart", (e) => { ptrY = e.touches[0].clientY; ptrOn = window.scrollY <= 0; }, { passive: true });
+document.addEventListener("touchstart", (e) => { ptrY = e.touches[0].clientY; ptrOn = state.tab !== "watch" && window.scrollY <= 0; }, { passive: true });
 document.addEventListener("touchmove", (e) => { if (!ptrOn) return; const d = e.touches[0].clientY - ptrY; if ($("#ptr")) $("#ptr").style.height = Math.min(Math.max(d / 2, 0), 60) + "px"; }, { passive: true });
 document.addEventListener("touchend", (e) => { const d = e.changedTouches[0].clientY - ptrY; if ($("#ptr")) $("#ptr").style.height = "0px"; if (ptrOn && d > 110) refresh(); ptrOn = false; }, { passive: true });
-document.querySelectorAll(".tabs [data-tab]").forEach((b) => (b.onclick = () => { document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on")); b.classList.add("on"); const wasNews = isNewsTab(); state.tab = b.dataset.tab; if (wasNews !== isNewsTab() && state.q) { state.q = ""; $("#q").value = ""; } setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(); })); // tab switch = natural break point
+document.querySelectorAll(".tabs [data-tab]").forEach((b) => (b.onclick = () => {
+  const wasWatch = state.tab === "watch" || document.body.classList.contains("mode-watch");
+  const nextTab = b.dataset.tab;
+  document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on"));
+  b.classList.add("on");
+  const wasNews = isNewsTab();
+  state.tab = nextTab;
+  if (wasNews !== isNewsTab() && state.q) { state.q = ""; $("#q").value = ""; }
+  setMode(); load(); window.scrollTo(0, 0);
+  // Switching into Watch and leaving Watch are both ad-free transitions.
+  if (!wasWatch && nextTab !== "watch") void maybeInterstitial();
+}));
 if ($("#schBtn")) $("#schBtn").onclick = () => document.querySelector('.tabs [data-tab="all"]').click();
 if ($("#newsBtn")) $("#newsBtn").onclick = () => document.querySelector('.tabs [data-tab="news"]').click();
 if ($("#techBtn")) $("#techBtn").onclick = () => document.querySelector('.tabs [data-tab="tech"]').click();
 if ($("#jobKind")) $("#jobKind").onchange = () => { state.jobKind = $("#jobKind").value; load(); window.scrollTo(0, 0); }; // category change: plain reload, no ad
-if ($("#jobsBtn")) $("#jobsBtn").onclick = () => { if (state.tab === "jobs") return; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "jobs"; setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(); };
-if ($("#cbtBtn")) $("#cbtBtn").onclick = () => { if (state.tab === "cbt") return; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "cbt"; setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(); }; // CBT Practice (section switch = same rule as the other hub buttons)
-if ($("#forumBtn")) $("#forumBtn").onclick = () => { if (state.tab === "forum") return; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "forum"; setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(); }; // Student Forum
+if ($("#jobsBtn")) $("#jobsBtn").onclick = () => { if (state.tab === "jobs") return; const wasWatch = isWatchActive(); if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "jobs"; setMode(); load(); window.scrollTo(0, 0); if (!wasWatch) void maybeInterstitial(); };
+if ($("#cbtBtn")) $("#cbtBtn").onclick = () => { if (state.tab === "cbt") return; const wasWatch = isWatchActive(); if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "cbt"; setMode(); load(); window.scrollTo(0, 0); if (!wasWatch) void maybeInterstitial(); };
+if ($("#forumBtn")) $("#forumBtn").onclick = () => { if (state.tab === "forum") return; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "forum"; setMode(); load(); window.scrollTo(0, 0); };
 $("#filtersBtn").onclick = () => $("#sheet").classList.remove("hidden");
 $("#apply").onclick = () => { state.level = $("#fLevel").value; state.funding = $("#fFunding").value; state.tier = $("#fTier").value; state.country = $("#fCountry").value.trim(); state.added = +($("#fAdded").value || 0); state.dlFrom = $("#fFrom").value; state.dlTo = $("#fTo").value; state.expired = $("#fExpired").checked ? 1 : 0; $("#sheet").classList.add("hidden"); load(); };
 $("#clear").onclick = () => { ["fLevel", "fFunding", "fTier", "fAdded", "fFrom", "fTo"].forEach((id) => ($("#" + id).value = "")); $("#fCountry").value = ""; $("#fExpired").checked = false; };
@@ -879,7 +1041,7 @@ $("#pQueue").onclick = async () => {
 // ---------- init ----------
 async function init() {
   const boot = $("#boot");
-  if (boot && (!isNative || !AdMob || !(window.ADMOB && window.ADMOB.appOpenId))) boot.remove(); // no app-open ad possible \u2192 no loading screen
+  if (boot && (!isNative || !AdMob || !(window.ADMOB && window.ADMOB.appOpenId) || window.ADMOB.appOpenEnabled === false)) boot.remove(); // no app-open ad possible \u2192 no loading screen
   setTimeout(() => { const b = $("#boot"); if (b) b.remove(); }, 7000); // hard fallback: never leave the loading screen stuck
   initAds();
   try {
@@ -895,6 +1057,10 @@ async function init() {
   const startId = idFromUrl(location.href);
   if (startId) setTimeout(() => openById(startId), 300);
   if (CapApp && CapApp.addListener) {
+    CapApp.addListener("backButton", ({ canGoBack }) => {
+      if (state.tab === "watch") { const allTab = document.querySelector('.tabs [data-tab="all"]'); if (allTab) allTab.click(); return; }
+      if (canGoBack) window.history.back(); else if (CapApp.exitApp) CapApp.exitApp();
+    });
     const openFromUrl = (u) => {
       let uObj, q;
       try { uObj = new URL(u); q = uObj.searchParams; } catch (e) { return; }
