@@ -16,7 +16,15 @@ const CapApp = Cap && Cap.Plugins && Cap.Plugins.App;
 const FCM = Cap && Cap.Plugins && Cap.Plugins.FirebaseMessaging;      // "new scholarships" push (topic-based, no tokens stored by us)
 const LocalNotif = Cap && Cap.Plugins && Cap.Plugins.LocalNotifications; // deadline reminders, scheduled on the phone
 const SHARE_BASE = (window.SHARE_URL || "").replace(/\/$/, "");
-const shareLink = (i) => (SHARE_BASE ? SHARE_BASE + (i._sec ? "/?n=" + encodeURIComponent((i._sec === "jobs" ? "jobs" : i._sec === "tech" ? "tech_news" : "school_news") + ":" + i.id) : "/?s=" + encodeURIComponent(i.id)) : i.url); // opens the item inside the app (verified app link) or the preview page
+function shareLink(i) {
+  const base = SHARE_BASE || location.origin;
+  if (!i || i.id === undefined || i.id === null) return (i && i.url) || base;
+  if (i._sec) {
+    const table = i._sec === "jobs" ? "jobs" : i._sec === "tech" ? "tech_news" : "school_news";
+    return `${base}/share/n/${table}/${encodeURIComponent(i.id)}`;
+  }
+  return `${base}/share/s/${encodeURIComponent(i.id)}`;
+}
 
 async function openUrl(url) {
   if (!url) return;
@@ -96,11 +104,25 @@ function drawCard(i, photo, logo) {
 }
 // Upload the drawn card to Supabase Storage (public bucket "cards") so the share link's preview shows it. One file per item, replaced on every share.
 const cardPath = (i) => (i._sec === "jobs" ? "jobs" : i._sec === "tech" ? "tech_news" : i._sec === "news" ? "school_news" : "s") + "/" + encodeURIComponent(i.id) + ".png";
-async function uploadCard(i) {
-  const dataUrl = await cardImage(i);
-  const blob = await (await fetch(dataUrl)).blob();
+async function uploadCard(i, dataUrl) {
+  const imageData = dataUrl || await cardImage(i);
+  const blob = await (await fetch(imageData)).blob();
   const r = await fetch((window.SUPABASE_URL || "").replace(/\/$/, "") + "/storage/v1/object/cards/" + cardPath(i), { method: "POST", headers: { apikey: window.SUPABASE_ANON_KEY, Authorization: "Bearer " + window.SUPABASE_ANON_KEY, "Content-Type": "image/png", "x-upsert": "true" }, body: blob });
   if (!r.ok) throw new Error("card upload " + r.status);
+}
+async function saveCardForNativeShare(i, dataUrl) {
+  if (!isNative || !FS || typeof FS.writeFile !== "function") return "";
+  const match = String(dataUrl || "").match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) return "";
+  const section = String(i && i._sec || "scholarship").replace(/[^A-Za-z0-9_-]/g, "_");
+  const id = String(i && i.id || "item").replace(/[^A-Za-z0-9_-]/g, "_");
+  const result = await FS.writeFile({
+    path: `share-cards/${section}-${id}.png`,
+    data: match[1],
+    directory: "CACHE",
+    recursive: true
+  });
+  return result && result.uri ? result.uri : "";
 }
 // ---- Organised details (read by the crawler from the listing page; never invented). Standard sections, fixed order.
 const DETAIL_SECTIONS = {
@@ -144,19 +166,119 @@ async function shareText(i) {
   lines.push("*Apply Now \ud83d\udd17:*", link, "", "Shared from the ScholarHub app");
   return lines.join("\n");
 }
+function shareWasCancelled(error) {
+  return /cancel|abort/i.test(String(error && (error.message || error.code || error.name || error)));
+}
+
+async function shareWithFallback(payload) {
+  const title = payload.title || "ScholarHub";
+  const text = payload.text || payload.url || "";
+  try {
+    if (isNative && Share && Share.share) {
+      await Share.share({ title, text, dialogTitle: "Share" });
+      return true;
+    }
+  } catch (error) {
+    if (shareWasCancelled(error)) return false;
+    console.warn("native share", error);
+  }
+  try {
+    if (navigator.share) {
+      await navigator.share({ title, text });
+      return true;
+    }
+  } catch (error) {
+    if (shareWasCancelled(error)) return false;
+    console.warn("web share", error);
+  }
+  try {
+    const copyText = payload.url || text;
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") throw new Error("clipboard unavailable");
+    await navigator.clipboard.writeText(copyText);
+    alert("Copied");
+  } catch (error) {
+    try { prompt("Copy this ScholarHub link:", payload.url || text); } catch (promptError) {}
+  }
+  return false;
+}
+window.ScholarHubShare = { share: shareWithFallback };
+
 let shareBusy = false;
 async function shareItem(i) {
-  if (shareBusy) return; shareBusy = true;
-  // Text + smart link only (no attached picture): WhatsApp, Telegram, X and Facebook then draw the big
-  // tweet-style preview card themselves from the link (title, description and picture come from the site).
-  const title = i.title, dialogTitle = "Share";
-  let text = shareLink(i);
+  if (shareBusy) return;
+  shareBusy = true;
+  const title = i.title || "ScholarHub update";
+  const dialogTitle = "Share";
+  const url = shareLink(i);
+  let text = url;
+  let cardDataUrl = "";
+  let cardFileUri = "";
   try {
-    // draw + upload the preview card and fetch the organised details together (best effort, max 8 s)
-    try { const [, t] = await Promise.race([Promise.all([uploadCard(i), shareText(i)]), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000))]); text = t; } catch (e) { console.warn("card", e); try { text = await shareText(i); } catch (e2) {} }
-    try { if (Share && Share.share) return await Share.share({ title, text, dialogTitle }); } catch (e) { if (/cancel/i.test(String(e && (e.message || e.code || e)))) return; }
-    try { if (navigator.share) return await navigator.share({ title, text }); } catch (e) { if (/abort/i.test(String(e))) return; }
-    try { await navigator.clipboard.writeText(text); alert("Copied"); } catch (e) { prompt("Copy", text); }
+    try {
+      const [imageData, shareTextValue] = await Promise.race([
+        Promise.all([cardImage(i), shareText(i)]),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("card generation timeout")), 8000))
+      ]);
+      cardDataUrl = imageData;
+      text = shareTextValue;
+    } catch (error) {
+      console.warn("share card generation", error);
+      text = `${title}\n${url}`;
+      try { cardDataUrl = drawCard(i, null, null); } catch (drawError) {}
+    }
+
+    if (cardDataUrl) {
+      const uploadTask = uploadCard(i, cardDataUrl).catch((error) => { console.warn("share card upload", error); });
+      if (isNative && FS && typeof FS.writeFile === "function") {
+        try { cardFileUri = await saveCardForNativeShare(i, cardDataUrl); }
+        catch (error) { console.warn("share card attachment", error); }
+      }
+      // Give the preview image a moment to reach public storage before social crawlers fetch the link.
+      await Promise.race([uploadTask, new Promise((resolve) => setTimeout(resolve, 2500))]);
+    }
+
+    const nativeOptions = { title, text, dialogTitle };
+    if (cardFileUri) nativeOptions.files = [cardFileUri];
+    if (isNative && Share && Share.share) {
+      try {
+        return await Share.share(nativeOptions);
+      } catch (error) {
+        if (shareWasCancelled(error)) return;
+        if (nativeOptions.files) {
+          try { return await Share.share({ title, text, dialogTitle }); }
+          catch (fallbackError) { if (shareWasCancelled(fallbackError)) return; }
+        }
+        console.warn("native share", error);
+      }
+    }
+
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      const webOptions = { title, text };
+      if (cardDataUrl && typeof File !== "undefined") {
+        try {
+          const blob = await (await fetch(cardDataUrl)).blob();
+          const file = new File([blob], `scholarhub-${String(i.id || "card").replace(/[^A-Za-z0-9_-]/g, "_")}.png`, { type: "image/png" });
+          const canShareFiles = typeof navigator.canShare !== "function" || navigator.canShare({ files: [file] });
+          if (canShareFiles) webOptions.files = [file];
+        } catch (error) {}
+      }
+      try {
+        return await navigator.share(webOptions);
+      } catch (error) {
+        if (shareWasCancelled(error)) return;
+        if (webOptions.files) {
+          try { return await navigator.share({ title, text }); }
+          catch (fallbackError) { if (shareWasCancelled(fallbackError)) return; }
+        }
+        console.warn("web share", error);
+      }
+    }
+
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") throw new Error("clipboard unavailable");
+      await navigator.clipboard.writeText(text);
+      alert("Copied");
+    } catch (error) { try { prompt("Copy this ScholarHub share:", text); } catch (promptError) {} }
   } finally { shareBusy = false; }
 }
 // Deep link: open a specific scholarship by id (from a shared link)
@@ -1066,10 +1188,29 @@ async function init() {
   let startParams = null;
   try { startParams = new URL(location.href).searchParams; } catch (e) {}
   const startWatch = !!(startParams && openWatchDeepLink(startParams));
-  if (!startWatch) load();
-  // deep links: open the specific Watch video, or a scholarship by ?s=<id>
   const startId = startWatch ? null : idFromUrl(location.href);
+  const startNews = startParams && startParams.get("n");
+  const startForum = startParams && startParams.get("forum");
+  const startCbt = startParams && startParams.get("cbt");
+  const hasStartRoute = !!(startWatch || startId || startNews || startForum || startCbt);
+  if (!hasStartRoute) load();
+  // First-party share links return to their specific item on both the website and native app.
   if (startId) setTimeout(() => openById(startId), 300);
+  if (startNews) setTimeout(() => openNewsById(startNews), 300);
+  if (startForum) setTimeout(() => {
+    if (!window.FORUM || !FORUM.openTopic) { load(); return; }
+    FORUM.openTopic(+startForum);
+    state.tab = "forum";
+    document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on"));
+    setMode(); load();
+  }, 300);
+  if (startCbt) setTimeout(() => {
+    if (!window.CBT || !CBT.open) { load(); return; }
+    CBT.open(startCbt.toUpperCase(), startParams.get("school") || "");
+    state.tab = "cbt";
+    document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on"));
+    setMode(); load();
+  }, 300);
   if (CapApp && CapApp.addListener) {
     CapApp.addListener("backButton", ({ canGoBack }) => {
       if (state.tab === "watch") { const allTab = document.querySelector('.tabs [data-tab="all"]'); if (allTab) allTab.click(); return; }
@@ -1079,6 +1220,19 @@ async function init() {
       let uObj, q;
       try { uObj = new URL(u); q = uObj.searchParams; } catch (e) { return; }
       if (uObj.pathname && uObj.pathname.indexOf("/results") === 0) { openUrl(u); return; }
+      const pathParts = uObj.pathname.split("/").filter(Boolean);
+      if (pathParts[0] === "share") {
+        const decode = (value) => { try { return decodeURIComponent(value); } catch (e) { return value; } };
+        if (pathParts[1] === "s" && pathParts[2]) { openById(decode(pathParts[2])); return; }
+        if (pathParts[1] === "n" && pathParts[2] && pathParts[3]) { openNewsById(`${decode(pathParts[2])}:${decode(pathParts[3])}`); return; }
+        if (pathParts[1] === "forum" && pathParts[2] && window.FORUM && FORUM.openTopic) {
+          FORUM.openTopic(+decode(pathParts[2]));
+          state.tab = "forum";
+          document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on"));
+          setMode(); load();
+          return;
+        }
+      }
       if (q.get("watch")) openWatchDeepLink(q);
       else if (q.get("s")) openById(q.get("s"));
       else if (q.get("n")) openNewsById(q.get("n"));

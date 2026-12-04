@@ -543,9 +543,12 @@
   }
 
   function shareTopic(t) {
-    const url = "https://scholarhub.smartaiintel.com/app/?forum=" + encodeURIComponent(t.id);
+    const base = String(window.SHARE_URL || "https://scholarhub.smartaiintel.com").replace(/\/+$/, "");
+    const url = `${base}/share/forum/${encodeURIComponent(t.id)}`;
     const text = `\ud83d\udcac "${t.title}" \u2014 Join the discussion on ScholarHub Forum:\n${url}`;
-    if (navigator.share) {
+    if (window.ScholarHubShare && typeof window.ScholarHubShare.share === "function") {
+      Promise.resolve(window.ScholarHubShare.share({ title: t.title, text, url })).catch(() => {});
+    } else if (navigator.share) {
       navigator.share({ title: t.title, text, url }).catch(() => {});
     } else if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(() => alert("Topic link copied!\n\n" + url)).catch(() => prompt("Copy topic link:", url));

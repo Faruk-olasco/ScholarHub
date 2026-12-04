@@ -1001,10 +1001,29 @@ async function init() {
   let startParams = null;
   try { startParams = new URL(location.href).searchParams; } catch (e) {}
   const startWatch = !!(startParams && openWatchDeepLink(startParams));
-  if (!startWatch) load();
-  // deep links: open the specific Watch video, or a scholarship by ?s=<id>
   const startId = startWatch ? null : idFromUrl(location.href);
+  const startNews = startParams && startParams.get("n");
+  const startForum = startParams && startParams.get("forum");
+  const startCbt = startParams && startParams.get("cbt");
+  const hasStartRoute = !!(startWatch || startId || startNews || startForum || startCbt);
+  if (!hasStartRoute) load();
+  // First-party share links return to their specific item on both the website and native app.
   if (startId) setTimeout(() => openById(startId), 300);
+  if (startNews) setTimeout(() => openNewsById(startNews), 300);
+  if (startForum) setTimeout(() => {
+    if (!window.FORUM || !FORUM.openTopic) { load(); return; }
+    FORUM.openTopic(+startForum);
+    state.tab = "forum";
+    document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on"));
+    setMode(); load();
+  }, 300);
+  if (startCbt) setTimeout(() => {
+    if (!window.CBT || !CBT.open) { load(); return; }
+    CBT.open(startCbt.toUpperCase(), startParams.get("school") || "");
+    state.tab = "cbt";
+    document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on"));
+    setMode(); load();
+  }, 300);
   if (CapApp && CapApp.addListener) {
     const openFromUrl = (u) => {
       let uObj, q;
