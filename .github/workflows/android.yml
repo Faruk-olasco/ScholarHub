@@ -10,6 +10,7 @@ jobs:
     defaults: { run: { working-directory: mobile } }
     env:
       HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
+      HAS_ADMOB_APP: ${{ secrets.ADMOB_APP_ID != '' }}
       HAS_FIREBASE: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}
     steps:
       - uses: actions/checkout@v4
@@ -31,11 +32,48 @@ jobs:
       - run: chmod +x setup-android.sh && ADMOB_APP_ID="${{ secrets.ADMOB_APP_ID }}" SHARE_HOST="${{ secrets.SHARE_HOST }}" VERSION_CODE="${{ github.run_number }}" VERSION_NAME="$(node -p "require('./package.json').version")" ./setup-android.sh
       - name: Bundle AdMob JS helpers (native in-feed ads need the plugin's JS layer)
         run: mkdir -p www/vendor && cp node_modules/@capacitor/core/dist/capacitor.js www/vendor/capacitor.js && cp node_modules/@capacitor-community/admob/dist/plugin.js www/vendor/admob.js && ls -la www/vendor
+      - name: Use Google's demo ad units for the debug APK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          p = Path('www/config.js')
+          lines = p.read_text().splitlines()
+          demo = {
+              'bannerId': 'ca-app-pub-3940256099942544/6300978111',
+              'interstitialId': 'ca-app-pub-3940256099942544/1033173712',
+              'nativeId': 'ca-app-pub-3940256099942544/2247696110',
+              'appOpenId': 'ca-app-pub-3940256099942544/9257395921',
+          }
+          for key, value in demo.items():
+              for i, line in enumerate(lines):
+                  stripped = line.lstrip()
+                  if stripped.startswith(key + ':'):
+                      indent = line[:len(line) - len(stripped)]
+                      comma = ',' if stripped.rstrip().endswith(',') else ''
+                      lines[i] = f'{indent}{key}: {json.dumps(value)}{comma}'
+                      break
+              else:
+                  raise SystemExit(f'Could not set debug ad unit {key}')
+          for i, line in enumerate(lines):
+              stripped = line.lstrip()
+              if stripped.startswith('testing:'):
+                  indent = line[:len(line) - len(stripped)]
+                  comma = ',' if stripped.rstrip().endswith(',') else ''
+                  lines[i] = f'{indent}testing: true{comma}'
+                  break
+          else:
+              raise SystemExit('Could not enable test mode in www/config.js')
+          p.write_text('\n'.join(lines) + '\n')
+          PY
       - run: npx cap sync android
       - name: Build debug APK (installable for testing)
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
-      - name: Build signed release AAB (for Google Play) if keystore secret exists
-        if: ${{ env.HAS_KEYSTORE == 'true' }}
+      - name: Restore verified production ad configuration for signed release
+        if: ${{ env.HAS_KEYSTORE == 'true' && env.HAS_ADMOB_APP == 'true' }}
+        run: git -C .. checkout -- mobile/www/config.js && npx cap sync android
+      - name: Build signed release AAB (for Google Play) when signing and AdMob App ID secrets exist
+        if: ${{ env.HAS_KEYSTORE == 'true' && env.HAS_ADMOB_APP == 'true' }}
         run: |
           echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/release.keystore
           cd android && ./gradlew bundleRelease assembleRelease --no-daemon \
@@ -43,6 +81,9 @@ jobs:
             -Pandroid.injected.signing.store.password="${{ secrets.KEYSTORE_PASSWORD }}" \
             -Pandroid.injected.signing.key.alias="${{ secrets.KEY_ALIAS }}" \
             -Pandroid.injected.signing.key.password="${{ secrets.KEY_PASSWORD }}"
+      - name: Warn when production release credentials are incomplete
+        if: ${{ env.HAS_KEYSTORE != 'true' || env.HAS_ADMOB_APP != 'true' }}
+        run: echo "Debug test APK built. No production AAB was created; both KEYSTORE_* and ADMOB_APP_ID secrets are required."
       - uses: actions/upload-artifact@v4
         with:
           name: scholarhub-android
