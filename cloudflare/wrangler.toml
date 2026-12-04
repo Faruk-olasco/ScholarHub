@@ -1,0 +1,11 @@
+name = "scholarhub-share-preview"
+main = "share-preview-worker.js"
+compatibility_date = "2026-11-27"
+workers_dev = false
+
+routes = [
+  { pattern = "scholarhub.smartaiintel.com/share/*", zone_name = "smartaiintel.com" }
+]
+
+[vars]
+SUPABASE_URL = "https://bmoicxrcyxbssgkfzahu.supabase.co"
