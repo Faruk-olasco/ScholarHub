@@ -254,6 +254,17 @@ async function openById(id) {
   if (i) openDetail(i); else alert("This scholarship is no longer listed.");
 }
 function idFromUrl(u) { try { return new URL(u).searchParams.get("s"); } catch (e) { return null; } }
+function openWatchDeepLink(params) {
+  const watchId = params && params.get("watch");
+  if (!watchId) return false;
+  state.tab = "watch";
+  document.querySelectorAll(".tabs [data-tab]").forEach((button) => button.classList.toggle("on", button.dataset.tab === "watch"));
+  setMode();
+  load();
+  const feed = window.SCHOLARHUB_WATCH;
+  if (feed && typeof feed.openVideo === "function") feed.openVideo(watchId, params.get("video") || "", params.get("title") || "");
+  return true;
+}
 
 const $ = (s) => document.querySelector(s);
 const state = { tab: "all", region: "", newOnly: 0, q: "", level: "", field: "", funding: "", tier: "", country: "", added: 0, dlFrom: "", dlTo: "", expired: 0, jobKind: "", offset: 0, items: [], total: 0, detailOpens: 0 };
@@ -987,16 +998,20 @@ async function init() {
     $("#regionChips").innerHTML = ['<button class="chip on" data-region="">\ud83c\udf0d All</button>'].concat(f.regions.map((r) => `<button class="chip" data-region="${esc(r)}">${esc(r)}</button>`)).join("");
     document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => { document.querySelectorAll(".chip").forEach((x) => x.classList.remove("on")); c.classList.add("on"); state.region = c.dataset.region; load(); }));
   } catch (e) {}
-  load();
-  // deep links: app opened from a shared link (native) or web URL with ?s=<id>
-  const startId = idFromUrl(location.href);
+  let startParams = null;
+  try { startParams = new URL(location.href).searchParams; } catch (e) {}
+  const startWatch = !!(startParams && openWatchDeepLink(startParams));
+  if (!startWatch) load();
+  // deep links: open the specific Watch video, or a scholarship by ?s=<id>
+  const startId = startWatch ? null : idFromUrl(location.href);
   if (startId) setTimeout(() => openById(startId), 300);
   if (CapApp && CapApp.addListener) {
     const openFromUrl = (u) => {
       let uObj, q;
       try { uObj = new URL(u); q = uObj.searchParams; } catch (e) { return; }
       if (uObj.pathname && uObj.pathname.indexOf("/results") === 0) { openUrl(u); return; }
-      if (q.get("s")) openById(q.get("s"));
+      if (q.get("watch")) openWatchDeepLink(q);
+      else if (q.get("s")) openById(q.get("s"));
       else if (q.get("n")) openNewsById(q.get("n"));
       else if (q.get("forum") && window.FORUM && FORUM.openTopic) {
         FORUM.openTopic(+q.get("forum"));
