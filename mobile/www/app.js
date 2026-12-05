@@ -12,6 +12,7 @@ const isNative = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
 const AdMob = Cap && Cap.Plugins && Cap.Plugins.AdMob;
 const Browser = Cap && Cap.Plugins && Cap.Plugins.Browser;
 const Share = Cap && Cap.Plugins && Cap.Plugins.Share;
+const Filesystem = Cap && Cap.Plugins && Cap.Plugins.Filesystem;
 const CapApp = Cap && Cap.Plugins && Cap.Plugins.App;
 const FCM = Cap && Cap.Plugins && Cap.Plugins.FirebaseMessaging;      // "new scholarships" push (topic-based, no tokens stored by us)
 const LocalNotif = Cap && Cap.Plugins && Cap.Plugins.LocalNotifications; // deadline reminders, scheduled on the phone
@@ -103,21 +104,36 @@ function drawCard(i, photo, logo) {
   y += 8; font(25, 400); x.fillStyle = "#64748b"; x.fillText(`Source: ${i.source || ""}`, L, y);
   return c.toDataURL("image/png");
 }
-// Upload the drawn card to Supabase Storage (public bucket "cards") so the share link's preview shows it. One file per item, replaced on every share.
-const cardPath = (i) => (i._sec === "jobs" ? "jobs" : i._sec === "tech" ? "tech_news" : i._sec === "news" ? "school_news" : "s") + "/" + encodeURIComponent(i.id) + ".png";
-async function uploadCard(i, dataUrl) {
-  const imageData = dataUrl || await cardImage(i);
-  if (typeof imageData !== "string" || !imageData.startsWith("data:image/png;base64,")) {
-    throw new Error("share card is not a PNG data URL");
-  }
-  const blob = await (await fetch(imageData)).blob();
-  const signature = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
-  const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  if (blob.type !== "image/png" || signature.length !== 8 || !pngSignature.every((byte, index) => signature[index] === byte)) {
-    throw new Error("share card failed PNG validation; skipping upload");
-  }
-  const r = await fetch((window.SUPABASE_URL || "").replace(/\/$/, "") + "/storage/v1/object/cards/" + cardPath(i), { method: "POST", headers: { apikey: window.SUPABASE_ANON_KEY, Authorization: "Bearer " + window.SUPABASE_ANON_KEY, "Content-Type": "image/png", "x-upsert": "true" }, body: blob });
-  if (!r.ok) throw new Error("card upload " + r.status);
+// Share the app-rendered card itself as a PNG attachment. The item URL stays in the text so it remains clickable.
+const SHARE_CARD_CACHE_PATH = "scholarhub-share-card.png";
+function shareCardBase64(dataUrl) {
+  const prefix = "data:image/png;base64,";
+  if (typeof dataUrl !== "string" || !dataUrl.startsWith(prefix)) throw new Error("generated card is not a PNG data URL");
+  const base64 = dataUrl.slice(prefix.length);
+  let head;
+  try { head = atob(base64.slice(0, 16)); } catch (e) { throw new Error("generated card has invalid base64"); }
+  const expected = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (head.length < expected.length || expected.some((byte, index) => head.charCodeAt(index) !== byte)) throw new Error("generated card failed PNG signature validation");
+  return base64;
+}
+async function writeNativeShareCard(dataUrl) {
+  if (!Filesystem || typeof Filesystem.writeFile !== "function") throw new Error("native file sharing is unavailable");
+  const result = await Filesystem.writeFile({ path: SHARE_CARD_CACHE_PATH, data: shareCardBase64(dataUrl), directory: "CACHE" });
+  const uri = result && result.uri;
+  if (typeof uri !== "string" || !/^file:\/\//i.test(uri)) throw new Error("could not create a shareable card file");
+  return uri;
+}
+function webShareCardFile(dataUrl, name = "ScholarHub-card.png") {
+  const base64 = shareCardBase64(dataUrl);
+  if (typeof File === "undefined") throw new Error("file sharing is unavailable in this browser");
+  const binary = atob(base64), bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new File([bytes], name, { type: "image/png" });
+}
+function withShareTimeout(promise, ms = 15000) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("card preparation timed out")), ms); })])
+    .finally(() => clearTimeout(timer));
 }
 // ---- Organised details (read by the crawler from the listing page; never invented). Standard sections, fixed order.
 const DETAIL_SECTIONS = {
@@ -170,16 +186,28 @@ async function shareWithFallback(payload) {
   const text = payload.text || payload.url || "";
   try {
     if (isNative && Share && Share.share) {
-      await Share.share({ title, text, dialogTitle: "Share" });
+      const options = { title, text, dialogTitle: "Share" };
+      if (payload.nativeFileUri) options.files = [payload.nativeFileUri];
+      await Share.share(options);
       return true;
     }
   } catch (error) {
     if (shareWasCancelled(error)) return false;
     console.warn("native share", error);
+    // If the generated image cannot be attached, still preserve the clickable item link.
+    if (isNative && Share && Share.share && payload.nativeFileUri) {
+      try { await Share.share({ title, text, dialogTitle: "Share" }); return true; }
+      catch (fallbackError) {
+        if (shareWasCancelled(fallbackError)) return false;
+        console.warn("native text-only fallback", fallbackError);
+      }
+    }
   }
   try {
     if (navigator.share) {
-      await navigator.share({ title, text });
+      const options = { title, text };
+      if (payload.webFile && navigator.canShare && navigator.canShare({ files: [payload.webFile] })) options.files = [payload.webFile];
+      await navigator.share(options);
       return true;
     }
   } catch (error) {
@@ -196,6 +224,7 @@ async function shareWithFallback(payload) {
   }
   return false;
 }
+
 window.ScholarHubShare = { share: shareWithFallback };
 
 let shareBusy = false;
@@ -206,23 +235,33 @@ async function shareItem(i) {
   const url = shareLink(i);
   let text = `${title}\n${url}`;
   try {
-    try {
-      // Match the original share flow: finish the website-card upload before sharing the link.
-      const [, shareTextValue] = await Promise.race([
-        Promise.all([uploadCard(i), shareText(i)]),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("share preparation timeout")), 8000))
-      ]);
-      text = shareTextValue;
-    } catch (error) {
-      // If card generation/upload fails, still share the clickable link; the website uses its listing image fallback.
-      console.warn("share card upload", error);
-      try { text = await shareText(i); } catch (textError) { console.warn("share text", textError); }
+    const prepared = await Promise.all([withShareTimeout(cardImage(i)), shareText(i)]);
+    const imageData = prepared[0];
+    text = prepared[1] || text;
+    if (isNative && Share && Filesystem) {
+      try {
+        const nativeFileUri = await writeNativeShareCard(imageData);
+        await shareWithFallback({ title, text, url, nativeFileUri });
+      } catch (error) {
+        console.warn("share card attachment", error);
+        await shareWithFallback({ title, text, url });
+      }
+    } else {
+      try {
+        const webFile = webShareCardFile(imageData);
+        await shareWithFallback({ title, text, url, webFile });
+      } catch (error) {
+        console.warn("web card attachment", error);
+        await shareWithFallback({ title, text, url });
+      }
     }
-
-    // Share only text + link, never a separate PNG attachment.
+  } catch (error) {
+    console.warn("share card preparation", error);
+    try { text = await shareText(i); } catch (textError) { console.warn("share text", textError); }
     await shareWithFallback({ title, text, url });
   } finally { shareBusy = false; }
 }
+
 // Deep link: open a specific scholarship by id (from a shared link)
 async function openById(id) {
   if (!id) return;
