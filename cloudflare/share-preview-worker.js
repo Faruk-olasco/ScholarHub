@@ -108,6 +108,14 @@ function listText(value) {
   return cleanText(value, 160);
 }
 
+const SHARE_CARD_TYPES = new Set(["scholarship", "jobs", "school_news", "tech_news", "cbt"]);
+
+function shareCardImageUrl(type, id, version = "") {
+  const imageUrl = new URL(`/share/image/card/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, SITE_ORIGIN);
+  if (version) imageUrl.searchParams.set("v", version);
+  return imageUrl.toString();
+}
+
 function cardStoragePath(type, id) {
   if (type === "scholarship") return `s/${encodeURIComponent(id)}.png`;
   if (type === "jobs" || type === "school_news" || type === "tech_news") return `${type}/${encodeURIComponent(id)}.png`;
@@ -178,7 +186,10 @@ async function publicCardUrl(env, type, id, imageVersion = "") {
     }
     const footer = await readRange(footerResponse, 12);
     const iend = [0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82];
-    if (footer.length === iend.length && iend.every((byte, index) => footer[index] === byte)) return url;
+    if (footer.length === iend.length && iend.every((byte, index) => footer[index] === byte)) {
+      // Serve the image from ScholarHub's own host; WhatsApp then doesn't need to fetch a Supabase CDN URL.
+      return shareCardImageUrl(type, id, version);
+    }
   } catch (e) {}
   return "";
 }
@@ -217,6 +228,9 @@ async function getShareMetadata(env, kind, table, id, shareUrl, imageVersion = "
       ...meta,
       image: card,
       imageAlt: cleanText(row.title, 160),
+      imageType: "image/png",
+      imageWidth: 1080,
+      imageHeight: 1080,
       target: `${SITE_ORIGIN}/?s=${encodeURIComponent(id)}`,
       url: shareUrl,
       kind: "Scholarship",
@@ -248,6 +262,9 @@ async function getShareMetadata(env, kind, table, id, shareUrl, imageVersion = "
       ...meta,
       image: card,
       imageAlt: cleanText(row.title, 160),
+      imageType: "image/png",
+      imageWidth: 1080,
+      imageHeight: 1080,
       target: `${SITE_ORIGIN}/?n=${encodeURIComponent(itemRef)}`,
       url: shareUrl,
       kind: table === "jobs" ? "Job opportunity" : table === "tech_news" ? "Tech update" : "School news",
@@ -291,6 +308,9 @@ async function getShareMetadata(env, kind, table, id, shareUrl, imageVersion = "
       ...meta,
       image: card || DEFAULT_IMAGE,
       imageAlt: `${exam} · ${subject}`,
+      imageType: "image/png",
+      imageWidth: 1200,
+      imageHeight: 630,
       target: target.toString(),
       url: shareUrl,
       kind: "Scheduled CBT",
@@ -306,7 +326,10 @@ function metaPage(meta) {
   const title = html(meta.title);
   const description = html(meta.description);
   const alt = html(meta.imageAlt || meta.title);
-  const imageTags = image ? `<meta property="og:image" content="${image}"><meta property="og:image:secure_url" content="${image}"><meta property="og:image:alt" content="${alt}"><meta name="twitter:image" content="${image}"><meta name="twitter:image:alt" content="${alt}">` : "";
+  const imageType = meta.imageType ? `<meta property="og:image:type" content="${html(meta.imageType)}">` : "";
+  const imageWidth = Number.isInteger(meta.imageWidth) && meta.imageWidth > 0 ? `<meta property="og:image:width" content="${meta.imageWidth}">` : "";
+  const imageHeight = Number.isInteger(meta.imageHeight) && meta.imageHeight > 0 ? `<meta property="og:image:height" content="${meta.imageHeight}">` : "";
+  const imageTags = image ? `<meta property="og:image" content="${image}"><meta property="og:image:secure_url" content="${image}"><meta property="og:image:alt" content="${alt}">${imageType}${imageWidth}${imageHeight}<meta name="twitter:image" content="${image}"><meta name="twitter:image:alt" content="${alt}">` : "";
   const twitterCard = image ? "summary_large_image" : "summary";
   const scriptTarget = JSON.stringify(meta.target).replace(/</g, "\\u003c");
   const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><meta name="description" content="${description}"><meta name="robots" content="noindex,nofollow"><link rel="canonical" href="${html(meta.url)}"><meta property="og:type" content="website"><meta property="og:site_name" content="ScholarHub"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${html(meta.url)}">${imageTags}<meta name="twitter:card" content="${twitterCard}"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}"><meta name="theme-color" content="#0b1a3a"><style>html{background:#08142e}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;box-sizing:border-box;background:radial-gradient(800px 400px at 90% 10%,#12376b,#08142e 65%);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a}.card{width:min(100%,760px);overflow:hidden;border-radius:22px;background:#fff;box-shadow:0 24px 70px #02061788}.hero{display:block;width:100%;max-height:390px;object-fit:cover;background:#e2e8f0}.copy{padding:24px}.brand{font-size:13px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;color:#0369a1}.kind{display:inline-block;margin:12px 0 4px;padding:4px 10px;border-radius:99px;background:#e0f2fe;color:#075985;font-size:12px;font-weight:800}.title{margin:4px 0 10px;font-size:clamp(22px,4vw,34px);line-height:1.18}.desc{margin:0 0 18px;color:#475569}.open{display:inline-block;border-radius:12px;padding:12px 18px;background:#0284c7;color:#fff;text-decoration:none;font-weight:850}.foot{margin-top:16px;color:#64748b;font-size:12px}</style></head><body><main class="card">${meta.image ? `<img class="hero" src="${image}" alt="${alt}">` : ""}<div class="copy"><div class="brand">ScholarHub</div><div class="kind">${html(meta.kind || "Shared update")}</div><h1 class="title">${html(cleanText(meta.title.replace(/\s\|\sScholarHub$/, ""), 180))}</h1><p class="desc">${description}</p><a class="open" href="${target}">Open on ScholarHub ↗</a><div class="foot">Shared from the ScholarHub website</div></div></main><script>setTimeout(()=>location.replace(${scriptTarget}),180)</script></body></html>`;
@@ -318,6 +341,40 @@ function metaPage(meta) {
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "strict-origin-when-cross-origin",
     },
+  });
+}
+
+async function shareCardImageResponse(env, type, id, request) {
+  const path = cardStoragePath(type, id);
+  const base = supabaseBase(env);
+  if (!path || !base) return new Response(null, { status: 404 });
+  const requestedVersion = new URL(request.url).searchParams.get("v") || "";
+  const version = /^[A-Za-z0-9_-]{1,32}$/.test(requestedVersion) ? requestedVersion : "";
+  const source = `${base}/storage/v1/object/public/cards/${path}${version ? `?v=${encodeURIComponent(version)}` : ""}`;
+  const headers = {};
+  const range = request.headers.get("range");
+  if (range) headers.Range = range;
+  const upstream = await fetch(source, { method: request.method, headers });
+  if (!upstream.ok) {
+    try { await upstream.body?.cancel(); } catch (e) {}
+    return new Response(null, { status: upstream.status === 404 ? 404 : 502 });
+  }
+  if (!/^image\/png(?:\s*;|$)/i.test(upstream.headers.get("content-type") || "")) {
+    try { await upstream.body?.cancel(); } catch (e) {}
+    return new Response(null, { status: 404 });
+  }
+  const responseHeaders = new Headers({
+    "Content-Type": "image/png",
+    "Cache-Control": version ? "public, max-age=31536000, s-maxage=31536000, immutable" : "public, max-age=300",
+    "X-Content-Type-Options": "nosniff",
+  });
+  for (const name of ["content-length", "content-range", "accept-ranges", "etag", "last-modified"]) {
+    const value = upstream.headers.get(name);
+    if (value) responseHeaders.set(name, value);
+  }
+  return new Response(request.method === "HEAD" ? null : upstream.body, {
+    status: upstream.status,
+    headers: responseHeaders,
   });
 }
 
@@ -350,6 +407,12 @@ export default {
     const url = new URL(request.url);
     const parts = url.pathname.split("/").filter(Boolean);
     if (parts[0] !== "share") return notFound();
+
+    if (parts[1] === "image" && parts[2] === "card" && SHARE_CARD_TYPES.has(parts[3]) && validId(parts[4])) {
+      if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+      try { return await shareCardImageResponse(env, parts[3], parts[4], request); }
+      catch (e) { return new Response(null, { status: 502, headers: { "Cache-Control": "no-store" } }); }
+    }
 
     if (parts[1] === "image" && parts[2] === "forum" && validId(parts[3])) {
       if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });

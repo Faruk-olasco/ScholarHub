@@ -2,7 +2,7 @@
 
 The web and mobile Share actions render the app's own card artwork, upload it to the existing public `cards` Storage bucket, then share **one ScholarHub URL**. The card is not sent as a separate photo attachment.
 
-The Worker returns the opportunity title and description plus the validated app-generated PNG as Open Graph/Twitter metadata to social crawlers. A normal visitor following that same URL is redirected to the matching ScholarHub item.
+The Worker returns the opportunity title and description plus the validated app-generated PNG as Open Graph/Twitter metadata to social crawlers. The PNG is proxied from the same ScholarHub host at `/share/image/card/...` with explicit image type/dimensions and public cache headers, rather than linking crawlers directly to Supabase Storage. A normal visitor following that same URL is redirected to the matching ScholarHub item.
 
 Supported routes:
 

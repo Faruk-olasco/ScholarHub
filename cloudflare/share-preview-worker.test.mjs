@@ -46,6 +46,7 @@ async function withMockFetch(storageResponseForRequest, run) {
 }
 
 function rangeResponse(png, range) {
+  if (!range) return new Response(png, { status: 200, headers: { "content-type": "image/png", "content-length": String(png.length) } });
   const body = range === "bytes=0-32" ? png.subarray(0, 33) : png.subarray(png.length - 12);
   const start = range === "bytes=0-32" ? 0 : png.length - 12;
   const end = start + body.length - 1;
@@ -72,7 +73,10 @@ test("uses a valid app-generated PNG as the social preview image", async () => {
     const response = await shareResponse();
     const html = await response.text();
     assert.equal(response.status, 200);
-    assert.match(html, /property="og:image" content="https:\/\/project\.supabase\.co\/storage\/v1\/object\/public\/cards\/s\/galway-2027\.png"/);
+    assert.match(html, /property="og:image" content="https:\/\/scholarhub\.smartaiintel\.com\/share\/image\/card\/scholarship\/galway-2027"/);
+    assert.match(html, /property="og:image:type" content="image\/png"/);
+    assert.match(html, /property="og:image:width" content="1080"/);
+    assert.match(html, /property="og:image:height" content="1080"/);
     assert.match(html, /University of Galway PhD Scholarships 2027/);
     assert.match(html, /property="og:description"/);
     assert.match(html, /https:\/\/scholarhub\.smartaiintel\.com\/\?s=galway-2027/);
@@ -85,9 +89,22 @@ test("propagates the share version to the generated OG image URL and Storage val
     const response = await shareResponse({ version: "1796457153" });
     const html = await response.text();
     assert.equal(response.status, 200);
-    assert.match(html, /property="og:image" content="https:\/\/project\.supabase\.co\/storage\/v1\/object\/public\/cards\/s\/galway-2027\.png\?v=1796457153"/);
+    assert.match(html, /property="og:image" content="https:\/\/scholarhub\.smartaiintel\.com\/share\/image\/card\/scholarship\/galway-2027\?v=1796457153"/);
     assert.match(html, /property="og:url" content="https:\/\/scholarhub\.smartaiintel\.com\/share\/s\/galway-2027\?v=1796457153"/);
     assert.ok(rangeRequests.every((request) => new URL(request.url).searchParams.get("v") === "1796457153"));
+  });
+});
+
+test("proxies a valid card from the ScholarHub origin with public cache headers", async () => {
+  await withMockFetch((range) => rangeResponse(VALID_PNG, range), async (rangeRequests) => {
+    const request = new Request("https://scholarhub.smartaiintel.com/share/image/card/scholarship/galway-2027?v=1796457153");
+    const response = await worker.fetch(request, { SUPABASE_URL: SUPABASE, SUPABASE_ANON_KEY: "test-anon-key" });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "image/png");
+    assert.match(response.headers.get("cache-control"), /public/);
+    assert.equal(Buffer.from(await response.arrayBuffer()).compare(VALID_PNG), 0);
+    assert.equal(new URL(rangeRequests.at(-1).url).searchParams.get("v"), "1796457153");
+    assert.equal(rangeRequests.at(-1).range, undefined);
   });
 });
 
