@@ -145,11 +145,14 @@ function validPngHeader(bytes) {
   return width > 0 && height > 0 && bytes[26] === 0 && bytes[27] === 0 && bytes[28] <= 1;
 }
 
-async function publicCardUrl(env, type, id) {
+async function publicCardUrl(env, type, id, imageVersion = "") {
   const path = cardStoragePath(type, id);
   const base = supabaseBase(env);
   if (!path || !base) return "";
-  const url = `${base}/storage/v1/object/public/cards/${path}`;
+  const version = /^[A-Za-z0-9_-]{1,32}$/.test(String(imageVersion || "")) ? String(imageVersion) : "";
+  const baseUrl = `${base}/storage/v1/object/public/cards/${path}`;
+  // Keep the Storage read itself fresh too; app shares upload a replacement PNG before creating this versioned URL.
+  const url = version ? `${baseUrl}?v=${encodeURIComponent(version)}` : baseUrl;
   try {
     // Do not trust HEAD or Content-Type alone: broken objects have been found with image/png headers and only the bytes "{}".
     // Read the PNG header and IEND footer with byte ranges; a full card image is never downloaded just to validate it.
@@ -200,7 +203,7 @@ async function loadForumTopic(env, id) {
   }
 }
 
-async function getShareMetadata(env, kind, table, id, shareUrl) {
+async function getShareMetadata(env, kind, table, id, shareUrl, imageVersion = "") {
   if (kind === "s") {
     const row = await selectOne(env, "scholarships", id,
       "id,title,summary,source,published,deadline,countries,regions,levels,fields,funding,tier,image,logo,org,url");
@@ -209,7 +212,7 @@ async function getShareMetadata(env, kind, table, id, shareUrl) {
     if (row.deadline) facts.push(`Deadline ${fmtDate(row.deadline)}`);
     if (row.summary) facts.push(cleanText(row.summary, 190));
     const meta = titleDescription(row.title, facts.filter(Boolean).join(" · "), "Scholarship opportunity");
-    const card = await publicCardUrl(env, "scholarship", id);
+    const card = await publicCardUrl(env, "scholarship", id, imageVersion);
     return {
       ...meta,
       image: card,
@@ -239,7 +242,7 @@ async function getShareMetadata(env, kind, table, id, shareUrl) {
     }
     if (row.summary) facts.push(cleanText(row.summary, 190));
     const meta = titleDescription(row.title, facts.filter(Boolean).join(" · "), table === "jobs" ? "Job opportunity" : "ScholarHub update");
-    const card = await publicCardUrl(env, table, id);
+    const card = await publicCardUrl(env, table, id, imageVersion);
     const itemRef = `${table}:${id}`;
     return {
       ...meta,
@@ -280,7 +283,7 @@ async function getShareMetadata(env, kind, table, id, shareUrl) {
     if (row.leaderboard) facts.push("Leaderboard");
     if (row.has_password) facts.push("Password required · no password is shared");
     const meta = titleDescription(`${subject} — ${exam}`, facts.filter(Boolean).join(" · "), "Scheduled CBT practice");
-    const card = await publicCardUrl(env, "cbt", id);
+    const card = await publicCardUrl(env, "cbt", id, imageVersion);
     const target = new URL("/app/", SITE_ORIGIN);
     target.searchParams.set("cbt", String(row.exam || "JAMB").toUpperCase());
     if (school) target.searchParams.set("school", row.school);
@@ -364,7 +367,9 @@ export default {
     else return notFound();
 
     try {
-      const meta = await getShareMetadata(env, kind, table, id, url.toString());
+      const requestedVersion = url.searchParams.get("v") || "";
+      const imageVersion = /^[A-Za-z0-9_-]{1,32}$/.test(requestedVersion) ? requestedVersion : "";
+      const meta = await getShareMetadata(env, kind, table, id, url.toString(), imageVersion);
       if (!meta) return notFound();
       const ua = request.headers.get("user-agent") || "";
       if (SOCIAL_CRAWLER_RE.test(ua)) return request.method === "HEAD" ? new Response(null, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } }) : metaPage(meta);

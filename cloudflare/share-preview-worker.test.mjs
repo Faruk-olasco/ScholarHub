@@ -59,16 +59,17 @@ function rangeResponse(png, range) {
   });
 }
 
-async function crawlerHtml() {
-  const request = new Request("https://scholarhub.smartaiintel.com/share/s/galway-2027", {
-    headers: { "user-agent": "WhatsApp/2.24.10.75 A" },
+async function shareResponse({ version = "", userAgent = "WhatsApp/2.24.10.75 A" } = {}) {
+  const query = version ? `?v=${encodeURIComponent(version)}` : "";
+  const request = new Request(`https://scholarhub.smartaiintel.com/share/s/galway-2027${query}`, {
+    headers: { "user-agent": userAgent },
   });
   return worker.fetch(request, { SUPABASE_URL: SUPABASE, SUPABASE_ANON_KEY: "test-anon-key" });
 }
 
 test("uses a valid app-generated PNG as the social preview image", async () => {
   await withMockFetch((range) => rangeResponse(VALID_PNG, range), async (rangeRequests) => {
-    const response = await crawlerHtml();
+    const response = await shareResponse();
     const html = await response.text();
     assert.equal(response.status, 200);
     assert.match(html, /property="og:image" content="https:\/\/project\.supabase\.co\/storage\/v1\/object\/public\/cards\/s\/galway-2027\.png"/);
@@ -76,6 +77,25 @@ test("uses a valid app-generated PNG as the social preview image", async () => {
     assert.match(html, /property="og:description"/);
     assert.match(html, /https:\/\/scholarhub\.smartaiintel\.com\/\?s=galway-2027/);
     assert.deepEqual(rangeRequests.map((x) => x.range), ["bytes=0-32", "bytes=-12"]);
+  });
+});
+
+test("propagates the share version to the generated OG image URL and Storage validation reads", async () => {
+  await withMockFetch((range) => rangeResponse(VALID_PNG, range), async (rangeRequests) => {
+    const response = await shareResponse({ version: "1796457153" });
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(html, /property="og:image" content="https:\/\/project\.supabase\.co\/storage\/v1\/object\/public\/cards\/s\/galway-2027\.png\?v=1796457153"/);
+    assert.match(html, /property="og:url" content="https:\/\/scholarhub\.smartaiintel\.com\/share\/s\/galway-2027\?v=1796457153"/);
+    assert.ok(rangeRequests.every((request) => new URL(request.url).searchParams.get("v") === "1796457153"));
+  });
+});
+
+test("regular visitors follow the preview link through to its matching ScholarHub item", async () => {
+  await withMockFetch((range) => rangeResponse(VALID_PNG, range), async () => {
+    const response = await shareResponse({ version: "1796457153", userAgent: "Mozilla/5.0" });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), "https://scholarhub.smartaiintel.com/?s=galway-2027");
   });
 });
 
@@ -88,7 +108,7 @@ test("rejects a two-byte JSON object disguised as PNG and never falls back to th
       headers: { "content-type": "image/png", "content-length": "2", "content-range": "bytes 0-1/2" },
     });
   }, async (rangeRequests) => {
-    const response = await crawlerHtml();
+    const response = await shareResponse();
     const html = await response.text();
     assert.equal(response.status, 200);
     assert.doesNotMatch(html, /property="og:image"/);
@@ -102,7 +122,7 @@ test("rejects a two-byte JSON object disguised as PNG and never falls back to th
 test("rejects a bad PNG header even when the object claims to be long enough", async () => {
   const invalid = Buffer.alloc(68, 1);
   await withMockFetch((range) => rangeResponse(invalid, range), async (rangeRequests) => {
-    const html = await (await crawlerHtml()).text();
+    const html = await (await shareResponse()).text();
     assert.doesNotMatch(html, /property="og:image"/);
     assert.doesNotMatch(html, /source\.example\.org/);
     assert.deepEqual(rangeRequests.map((x) => x.range), ["bytes=0-32"]);
@@ -112,7 +132,7 @@ test("rejects a bad PNG header even when the object claims to be long enough", a
 test("rejects a missing PNG IEND footer", async () => {
   const truncated = Buffer.concat([VALID_PNG.subarray(0, VALID_PNG.length - 12), Buffer.alloc(12, 0)]);
   await withMockFetch((range) => rangeResponse(truncated, range), async (rangeRequests) => {
-    const html = await (await crawlerHtml()).text();
+    const html = await (await shareResponse()).text();
     assert.doesNotMatch(html, /property="og:image"/);
     assert.deepEqual(rangeRequests.map((x) => x.range), ["bytes=0-32", "bytes=-12"]);
   });
