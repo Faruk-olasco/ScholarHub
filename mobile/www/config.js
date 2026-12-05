@@ -20,6 +20,8 @@ window.ADMOB = {
 // 3) Links shown in the app
 window.SHARE_URL = "https://scholarhub.smartaiintel.com";
 window.PRIVACY_URL = "https://scholarhub.smartaiintel.com/privacy.html";
+// Watch feed API only; the existing SHARE_URL above remains the original item-sharing host.
+window.WATCH_API_BASE = "https://scholarhub.smartaiintel.com";
 
 // 4) ADMIN. Tap the ScholarHub logo 7 times and enter this PIN to open the admin screen
 //    (pull scholarships from a link, see crawl status). Change it!

@@ -71,7 +71,7 @@
   function syncNavUI() {
     if (typeof state === "undefined") return;
     if (listEl) {
-      const multiCol = state.tab !== "cbt" && state.tab !== "plan" && state.tab !== "forum";
+      const multiCol = state.tab !== "cbt" && state.tab !== "plan" && state.tab !== "forum" && state.tab !== "watch";
       listEl.classList.toggle("grid-ok", multiCol);
     }
     document.querySelectorAll("[data-dnav]").forEach((btn) => {

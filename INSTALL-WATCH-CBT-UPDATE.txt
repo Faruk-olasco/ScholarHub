@@ -1,0 +1,12 @@
+ScholarHub v1.5.7 — Watch + CBT timing selective overlay
+
+This ZIP contains only changed/new feature files, not a complete repository. Overlay it onto the reviewed v1.5.7 project after checking paths; do not use it to reset or replace the repository.
+
+Included:
+- Watch Shorts-style feed for web/mobile, without per-video source labels; the rolling feed is populated only from approved RSS channels.
+- Watch-only styles/navigation, lazy player loading, a 500-item local cache, and the source-only RSS Worker/config/docs.
+- CBT web/mobile timing logic plus the SQL migration and application-order documentation.
+
+Sharing is intentionally untouched: the existing SHARE_URL, item-share helper, share routes, existing Workers, and card bucket are preserved.
+
+External activation is not included/performed: publish the website/mobile changes; separately review and authorize the Watch Worker, KV namespace, WATCH_ADMIN_TOKEN, and /api/watch/* route; separately verify Supabase migration history/back up and apply the CBT timing migration last. No deployment, database change, GitHub comparison, commit, push, APK build, or phone test was performed.
