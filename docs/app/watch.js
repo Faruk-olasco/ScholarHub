@@ -270,6 +270,28 @@
     try { window.open(url, "_blank", "noopener,noreferrer"); } catch (error) {}
   }
 
+  function openVideoPage(url) {
+    const target = String(url || "").trim();
+    if (!target) return;
+    try {
+      if (typeof window.openUrl === "function") {
+        void window.openUrl(target);
+        return;
+      }
+    } catch (error) {}
+    try {
+      const link = document.createElement("a");
+      link.href = target;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (error) {
+      try { window.location.href = target; } catch (ignored) {}
+    }
+  }
+
   function clipMarkup(clip, index) {
     const title = clip.title || "Short video";
     const category = categoryNames[clip.category] || "Daily mix";
@@ -279,11 +301,11 @@
       <div class="watch-reel-stage">
         ${playerMarkup(clip, index)}
         <div class="watch-shorts-actions" role="group" aria-label="Video actions">
-          <a class="watch-shorts-action" href="${escapeHTML(clip.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="Open original video to like this video" title="Like video">
+          <a class="watch-shorts-action" href="${escapeHTML(clip.url)}" data-watch-open target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="Open original video to like this video" title="Like video">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 21h4V9H1v12zM23 10c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>
             <span>Like</span>
           </a>
-          <a class="watch-shorts-action" href="${escapeHTML(clip.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="Open original video to read comments" title="Comments">
+          <a class="watch-shorts-action" href="${escapeHTML(clip.url)}" data-watch-open target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="Open original video to read comments" title="Comments">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 6h-2v9H5v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zM17 12V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z"/></svg>
             <span>Comments</span>
           </a>
@@ -291,7 +313,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7a3.4 3.4 0 0 0 0-1.39l7.05-4.11A3 3 0 1 0 15 5c0 .23.03.46.08.68L8.03 9.79a3 3 0 1 0 0 4.42l7.12 4.16c-.05.2-.07.41-.07.63a2.92 2.92 0 1 0 2.92-2.92z"/></svg>
             <span data-watch-share-label>Share</span>
           </button>
-          <a class="watch-shorts-action" href="${escapeHTML(clip.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="${escapeHTML(actionLabel)}" title="Open original video">
+          <a class="watch-shorts-action" href="${escapeHTML(clip.url)}" data-watch-open target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="${escapeHTML(actionLabel)}" title="Open original video">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7h-2V6.41l-9.29 9.3-1.42-1.42L17.59 5H14V3zM5 5h6V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6h-2v6H5V5z"/></svg>
             <span>Open</span>
           </a>
@@ -424,6 +446,12 @@
     });
     container.querySelectorAll("[data-watch-share]").forEach((button) => {
       button.addEventListener("click", () => { void shareVideo(button); });
+    });
+    container.querySelectorAll("[data-watch-open]").forEach((link) => {
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        openVideoPage(link.href || link.getAttribute("href"));
+      });
     });
     container.querySelectorAll("[data-watch-load-player]").forEach((button) => {
       button.addEventListener("click", () => {
