@@ -107,7 +107,15 @@ function drawCard(i, photo, logo) {
 const cardPath = (i) => (i._sec === "jobs" ? "jobs" : i._sec === "tech" ? "tech_news" : i._sec === "news" ? "school_news" : "s") + "/" + encodeURIComponent(i.id) + ".png";
 async function uploadCard(i, dataUrl) {
   const imageData = dataUrl || await cardImage(i);
+  if (typeof imageData !== "string" || !imageData.startsWith("data:image/png;base64,")) {
+    throw new Error("share card is not a PNG data URL");
+  }
   const blob = await (await fetch(imageData)).blob();
+  const signature = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+  const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (blob.type !== "image/png" || signature.length !== 8 || !pngSignature.every((byte, index) => signature[index] === byte)) {
+    throw new Error("share card failed PNG validation; skipping upload");
+  }
   const r = await fetch((window.SUPABASE_URL || "").replace(/\/$/, "") + "/storage/v1/object/cards/" + cardPath(i), { method: "POST", headers: { apikey: window.SUPABASE_ANON_KEY, Authorization: "Bearer " + window.SUPABASE_ANON_KEY, "Content-Type": "image/png", "x-upsert": "true" }, body: blob });
   if (!r.ok) throw new Error("card upload " + r.status);
 }
@@ -197,28 +205,21 @@ async function shareItem(i) {
   const title = i.title || "ScholarHub update";
   const url = shareLink(i);
   let text = `${title}\n${url}`;
-  let cardDataUrl = "";
   try {
     try {
-      const [imageData, shareTextValue] = await Promise.race([
-        Promise.all([cardImage(i), shareText(i)]),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("card generation timeout")), 8000))
+      // Match the original share flow: finish the website-card upload before sharing the link.
+      const [, shareTextValue] = await Promise.race([
+        Promise.all([uploadCard(i), shareText(i)]),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("share preparation timeout")), 8000))
       ]);
-      cardDataUrl = imageData;
       text = shareTextValue;
     } catch (error) {
-      console.warn("share card generation", error);
-      try { cardDataUrl = drawCard(i, null, null); } catch (drawError) {}
+      // If card generation/upload fails, still share the clickable link; the website uses its listing image fallback.
+      console.warn("share card upload", error);
+      try { text = await shareText(i); } catch (textError) { console.warn("share text", textError); }
     }
 
-    if (cardDataUrl) {
-      const uploadTask = uploadCard(i, cardDataUrl).catch((error) => { console.warn("share card upload", error); });
-      // Let the social-preview image reach public storage before sharing the clickable link.
-      await Promise.race([uploadTask, new Promise((resolve) => setTimeout(resolve, 2500))]);
-    }
-
-    // Share text and a URL, not a standalone PNG attachment. WhatsApp and other social apps
-    // can then show the URL's clickable Open Graph card, which opens the scholarship on ScholarHub.
+    // Share only text + link, never a separate PNG attachment.
     await shareWithFallback({ title, text, url });
   } finally { shareBusy = false; }
 }

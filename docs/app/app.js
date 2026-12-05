@@ -107,7 +107,15 @@ function drawCard(i, photo, logo) {
 const cardPath = (i) => (i._sec === "jobs" ? "jobs" : i._sec === "tech" ? "tech_news" : i._sec === "news" ? "school_news" : "s") + "/" + encodeURIComponent(i.id) + ".png";
 async function uploadCard(i) {
   const dataUrl = await cardImage(i);
+  if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/png;base64,")) {
+    throw new Error("share card is not a PNG data URL");
+  }
   const blob = await (await fetch(dataUrl)).blob();
+  const signature = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+  const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (blob.type !== "image/png" || signature.length !== 8 || !pngSignature.every((byte, index) => signature[index] === byte)) {
+    throw new Error("share card failed PNG validation; skipping upload");
+  }
   const r = await fetch((window.SUPABASE_URL || "").replace(/\/$/, "") + "/storage/v1/object/cards/" + cardPath(i), { method: "POST", headers: { apikey: window.SUPABASE_ANON_KEY, Authorization: "Bearer " + window.SUPABASE_ANON_KEY, "Content-Type": "image/png", "x-upsert": "true" }, body: blob });
   if (!r.ok) throw new Error("card upload " + r.status);
 }
@@ -237,9 +245,8 @@ async function shareItem(i) {
   const title = i.title || "ScholarHub update";
   const url = shareLink(i);
   const text = shareText(i);
-  // Start the share-card upload in the background, then invoke the browser share API immediately
-  // while the original tap still counts as a user gesture. The preview Worker has image fallbacks.
-  uploadCard(i).catch((e) => console.warn("share card upload", e));
+  // Preserve the browser's share-button gesture; upload runs in the background, but only after PNG validation.
+  uploadCard(i).catch((error) => console.warn("share card upload", error));
   try {
     await shareWithFallback({ title, text, url });
   } finally {
