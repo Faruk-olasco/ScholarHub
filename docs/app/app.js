@@ -38,8 +38,7 @@ async function openUrl(url) {
   const w = window.open(url, "_blank"); if (!w) location.href = url;
 }
 const PLAY_URL = "https://play.google.com/store/apps/details?id=com.scholarhub.app";
-const FS = Cap && Cap.Plugins && Cap.Plugins.Filesystem; // used only to hand the card image to the share sheet
-// Draw the scholarship card as an image (what the receiver sees in WhatsApp/Telegram), 1080px wide
+// Draw the scholarship card image used by social link previews, 1080px wide
 // The card's own picture (or the institution logo) is drawn at the top, exactly like in the app.
 const loadImg = (u) => new Promise((res) => { if (!u) return res(null); const im = new Image(); im.crossOrigin = "anonymous"; const t = setTimeout(() => res(null), 7000); im.onload = () => { clearTimeout(t); res(im); }; im.onerror = () => { clearTimeout(t); res(null); }; im.src = u; });
 // Most picture hosts don't allow canvas use directly (CORS); the free images.weserv.nl mirror adds the needed header.

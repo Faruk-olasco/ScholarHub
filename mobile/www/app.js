@@ -38,8 +38,7 @@ async function openUrl(url) {
   const w = window.open(url, "_blank"); if (!w) location.href = url;
 }
 const PLAY_URL = "https://play.google.com/store/apps/details?id=com.scholarhub.app";
-const FS = Cap && Cap.Plugins && Cap.Plugins.Filesystem; // used only to hand the card image to the share sheet
-// Draw the scholarship card as an image (what the receiver sees in WhatsApp/Telegram), 1080px wide
+// Draw the scholarship card image used for the link preview (not sent as a separate attachment), 1080px wide
 // The card's own picture (or the institution logo) is drawn at the top, exactly like in the app.
 const loadImg = (u) => new Promise((res) => { if (!u) return res(null); const im = new Image(); im.crossOrigin = "anonymous"; const t = setTimeout(() => res(null), 7000); im.onload = () => { clearTimeout(t); res(im); }; im.onerror = () => { clearTimeout(t); res(null); }; im.src = u; });
 // Most picture hosts don't allow canvas use directly (CORS); the free images.weserv.nl mirror adds the needed header.
@@ -111,20 +110,6 @@ async function uploadCard(i, dataUrl) {
   const blob = await (await fetch(imageData)).blob();
   const r = await fetch((window.SUPABASE_URL || "").replace(/\/$/, "") + "/storage/v1/object/cards/" + cardPath(i), { method: "POST", headers: { apikey: window.SUPABASE_ANON_KEY, Authorization: "Bearer " + window.SUPABASE_ANON_KEY, "Content-Type": "image/png", "x-upsert": "true" }, body: blob });
   if (!r.ok) throw new Error("card upload " + r.status);
-}
-async function saveCardForNativeShare(i, dataUrl) {
-  if (!isNative || !FS || typeof FS.writeFile !== "function") return "";
-  const match = String(dataUrl || "").match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
-  if (!match) return "";
-  const section = String(i && i._sec || "scholarship").replace(/[^A-Za-z0-9_-]/g, "_");
-  const id = String(i && i.id || "item").replace(/[^A-Za-z0-9_-]/g, "_");
-  const result = await FS.writeFile({
-    path: `share-cards/${section}-${id}.png`,
-    data: match[1],
-    directory: "CACHE",
-    recursive: true
-  });
-  return result && result.uri ? result.uri : "";
 }
 // ---- Organised details (read by the crawler from the listing page; never invented). Standard sections, fixed order.
 const DETAIL_SECTIONS = {
@@ -210,11 +195,9 @@ async function shareItem(i) {
   if (shareBusy) return;
   shareBusy = true;
   const title = i.title || "ScholarHub update";
-  const dialogTitle = "Share";
   const url = shareLink(i);
-  let text = url;
+  let text = `${title}\n${url}`;
   let cardDataUrl = "";
-  let cardFileUri = "";
   try {
     try {
       const [imageData, shareTextValue] = await Promise.race([
@@ -225,62 +208,18 @@ async function shareItem(i) {
       text = shareTextValue;
     } catch (error) {
       console.warn("share card generation", error);
-      text = `${title}\n${url}`;
       try { cardDataUrl = drawCard(i, null, null); } catch (drawError) {}
     }
 
     if (cardDataUrl) {
       const uploadTask = uploadCard(i, cardDataUrl).catch((error) => { console.warn("share card upload", error); });
-      if (isNative && FS && typeof FS.writeFile === "function") {
-        try { cardFileUri = await saveCardForNativeShare(i, cardDataUrl); }
-        catch (error) { console.warn("share card attachment", error); }
-      }
-      // Give the preview image a moment to reach public storage before social crawlers fetch the link.
+      // Let the social-preview image reach public storage before sharing the clickable link.
       await Promise.race([uploadTask, new Promise((resolve) => setTimeout(resolve, 2500))]);
     }
 
-    const nativeOptions = { title, text, dialogTitle };
-    if (cardFileUri) nativeOptions.files = [cardFileUri];
-    if (isNative && Share && Share.share) {
-      try {
-        return await Share.share(nativeOptions);
-      } catch (error) {
-        if (shareWasCancelled(error)) return;
-        if (nativeOptions.files) {
-          try { return await Share.share({ title, text, dialogTitle }); }
-          catch (fallbackError) { if (shareWasCancelled(fallbackError)) return; }
-        }
-        console.warn("native share", error);
-      }
-    }
-
-    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-      const webOptions = { title, text };
-      if (cardDataUrl && typeof File !== "undefined") {
-        try {
-          const blob = await (await fetch(cardDataUrl)).blob();
-          const file = new File([blob], `scholarhub-${String(i.id || "card").replace(/[^A-Za-z0-9_-]/g, "_")}.png`, { type: "image/png" });
-          const canShareFiles = typeof navigator.canShare !== "function" || navigator.canShare({ files: [file] });
-          if (canShareFiles) webOptions.files = [file];
-        } catch (error) {}
-      }
-      try {
-        return await navigator.share(webOptions);
-      } catch (error) {
-        if (shareWasCancelled(error)) return;
-        if (webOptions.files) {
-          try { return await navigator.share({ title, text }); }
-          catch (fallbackError) { if (shareWasCancelled(fallbackError)) return; }
-        }
-        console.warn("web share", error);
-      }
-    }
-
-    try {
-      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") throw new Error("clipboard unavailable");
-      await navigator.clipboard.writeText(text);
-      alert("Copied");
-    } catch (error) { try { prompt("Copy this ScholarHub share:", text); } catch (promptError) {} }
+    // Share text and a URL, not a standalone PNG attachment. WhatsApp and other social apps
+    // can then show the URL's clickable Open Graph card, which opens the scholarship on ScholarHub.
+    await shareWithFallback({ title, text, url });
   } finally { shareBusy = false; }
 }
 // Deep link: open a specific scholarship by id (from a shared link)
