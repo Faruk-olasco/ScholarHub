@@ -398,6 +398,16 @@ body.mode-forum .search,body.mode-forum .chips,body.mode-forum #ann,body.mode-fo
 .sh-share-kicker{font-size:11px;letter-spacing:.12em;font-weight:900;color:#0284c7;margin-bottom:7px}
 .sh-share-dialog h2{font-size:20px;line-height:1.3;margin:0 44px 7px 0;color:#0f172a}
 .sh-share-dialog p{font-size:13.5px;line-height:1.5;color:#64748b;margin:0 0 18px}
+.sh-share-card-preview{display:flex;align-items:center;gap:12px;margin:14px 0;padding:10px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}
+.sh-share-card-preview img{width:76px;height:76px;object-fit:cover;border-radius:10px;border:1px solid #e2e8f0;background:#fff;flex:0 0 auto}
+.sh-share-card-preview div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.sh-share-card-preview b{font-size:13px;color:#0f172a}
+.sh-share-card-preview span{font-size:12px;line-height:1.4;color:#64748b}
+.sh-share-primary{display:block;width:100%;margin:0 0 10px;padding:12px 16px;border:0;border-radius:12px;background:#0284c7;color:#fff;font:800 14px system-ui,sans-serif;cursor:pointer}
+.sh-share-primary:hover{background:#0369a1}
+.sh-share-download{display:flex;align-items:center;justify-content:center;width:100%;margin:0 0 10px;padding:11px 14px;border:1px solid #bae6fd;border-radius:12px;background:#f0f9ff;color:#0369a1;text-decoration:none;font-size:13px;font-weight:800}
+.sh-share-download.secondary{padding:8px 12px;background:#fff;font-size:12px}
+.sh-share-note{margin:-2px 0 14px;padding:10px 12px;border-radius:10px;background:#f8fafc;color:#64748b;font-size:12px;line-height:1.45}
 .sh-share-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .sh-share-choice{min-height:82px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc;color:#0f172a;text-decoration:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-family:inherit;font-size:12px;cursor:pointer;box-sizing:border-box}
 .sh-share-choice:hover{background:#eff6ff;border-color:#93c5fd;transform:translateY(-1px)}
