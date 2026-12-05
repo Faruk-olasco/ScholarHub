@@ -22,8 +22,7 @@ window.ADMOB = {
   testing: false,
 };
 
-// The public Worker route already used by the website. CapacitorHttp is enabled in capacitor.config.json
-// so native requests use Android's HTTP stack rather than failing WebView CORS checks.
+// Public Worker endpoint used by the Watch feed.
 window.WATCH_API_BASE = "https://scholarhub.smartaiintel.com";
 
 // 3) Links shown in the app

@@ -132,7 +132,7 @@ function cardFileFromDataUrl(dataUrl) {
   const base64 = shareCardBase64(dataUrl), binary = atob(base64), bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   if (bytes.length < 57) throw new Error("generated card PNG is unexpectedly small");
-  // CapacitorHttp's native fetch bridge serializes File bodies as base64 binary. A plain Blob can arrive as {} on Android.
+  // Use File for the binary request body; some native fetch bridges serialize plain Blob bodies as {}.
   if (typeof File === "function") return new File([bytes], "scholarhub-share-card.png", { type: "image/png" });
   if (isNative) throw new Error("This app cannot upload a binary PNG; please update ScholarHub.");
   return new Blob([bytes], { type: "image/png" });
