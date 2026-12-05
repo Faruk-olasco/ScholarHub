@@ -12,21 +12,29 @@ const isNative = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
 const AdMob = Cap && Cap.Plugins && Cap.Plugins.AdMob;
 const Browser = Cap && Cap.Plugins && Cap.Plugins.Browser;
 const Share = Cap && Cap.Plugins && Cap.Plugins.Share;
-const Filesystem = Cap && Cap.Plugins && Cap.Plugins.Filesystem;
 const CapApp = Cap && Cap.Plugins && Cap.Plugins.App;
 const FCM = Cap && Cap.Plugins && Cap.Plugins.FirebaseMessaging;      // "new scholarships" push (topic-based, no tokens stored by us)
 const LocalNotif = Cap && Cap.Plugins && Cap.Plugins.LocalNotifications; // deadline reminders, scheduled on the phone
 const SHARE_BASE = (window.SHARE_URL || "").replace(/\/$/, "");
-function shareLink(i) {
-  const base = SHARE_BASE || location.origin;
-  if (!i || i.id === undefined || i.id === null) return (i && i.url) || base;
-  // Preserve the query-string format handled by the existing scholarhub-preview Worker.
-  if (i._sec) {
-    const table = i._sec === "jobs" ? "jobs" : i._sec === "tech" ? "tech_news" : "school_news";
-    const ref = `${table}:${i.id}`;
-    return `${base}/?n=${encodeURIComponent(ref)}`;
+function addShareVersion(url, version) {
+  if (!version) return url;
+  try {
+    const parsed = new URL(url, location.origin);
+    parsed.searchParams.set("v", String(version));
+    return parsed.toString();
+  } catch (e) {
+    return url + (url.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(String(version));
   }
-  return `${base}/?s=${encodeURIComponent(i.id)}`;
+}
+function shareLink(i, previewVersion) {
+  const base = SHARE_BASE || location.origin;
+  let url;
+  if (!i || i.id === undefined || i.id === null) url = (i && i.url) || base;
+  else if (i._sec) {
+    const table = i._sec === "jobs" ? "jobs" : i._sec === "tech" ? "tech_news" : "school_news";
+    url = `${base}/share/n/${table}/${encodeURIComponent(i.id)}`;
+  } else url = `${base}/share/s/${encodeURIComponent(i.id)}`;
+  return addShareVersion(url, previewVersion);
 }
 
 async function openUrl(url) {
@@ -104,8 +112,7 @@ function drawCard(i, photo, logo) {
   y += 8; font(25, 400); x.fillStyle = "#64748b"; x.fillText(`Source: ${i.source || ""}`, L, y);
   return c.toDataURL("image/png");
 }
-// Share the app-rendered card itself as a PNG attachment. The item URL stays in the text so it remains clickable.
-const SHARE_CARD_CACHE_PATH = "scholarhub-share-card.png";
+// The merged WhatsApp preview uses the full PNG drawn by this app as og:image. Upload and verify it before sharing the item URL.
 function shareCardBase64(dataUrl) {
   const prefix = "data:image/png;base64,";
   if (typeof dataUrl !== "string" || !dataUrl.startsWith(prefix)) throw new Error("generated card is not a PNG data URL");
@@ -116,28 +123,75 @@ function shareCardBase64(dataUrl) {
   if (head.length < expected.length || expected.some((byte, index) => head.charCodeAt(index) !== byte)) throw new Error("generated card failed PNG signature validation");
   return base64;
 }
-async function writeNativeShareCard(dataUrl) {
-  if (!Filesystem || typeof Filesystem.writeFile !== "function") throw new Error("native file sharing is unavailable");
-  const result = await Filesystem.writeFile({ path: SHARE_CARD_CACHE_PATH, data: shareCardBase64(dataUrl), directory: "CACHE" });
-  const uri = result && result.uri;
-  if (typeof uri !== "string" || !/^file:\/\//i.test(uri)) throw new Error("could not create a shareable card file");
-  return uri;
+function cardStoragePath(i) {
+  if (!i || i.id === undefined || i.id === null) throw new Error("cannot save a card without an item id");
+  const folder = i._sec === "jobs" ? "jobs" : i._sec === "tech" ? "tech_news" : i._sec === "news" ? "school_news" : i._sec === "cbt" ? "cbt" : "s";
+  return `${folder}/${encodeURIComponent(i.id)}.png`;
 }
-function webShareCardFile(dataUrl, name = "ScholarHub-card.png") {
-  const base64 = shareCardBase64(dataUrl);
-  if (typeof File === "undefined") throw new Error("file sharing is unavailable in this browser");
-  const binary = atob(base64), bytes = new Uint8Array(binary.length);
+function cardBlobFromDataUrl(dataUrl) {
+  const base64 = shareCardBase64(dataUrl), binary = atob(base64), bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return new File([bytes], name, { type: "image/png" });
+  if (bytes.length < 57) throw new Error("generated card PNG is unexpectedly small");
+  return new Blob([bytes], { type: "image/png" });
 }
-function withShareTimeout(promise, ms = 15000) {
+async function readShareResponsePrefix(response, maxBytes = 33) {
+  const reader = response.body && response.body.getReader ? response.body.getReader() : null;
+  if (!reader) return new Uint8Array(await response.arrayBuffer()).slice(0, maxBytes);
+  const out = new Uint8Array(maxBytes);
+  let offset = 0;
+  try {
+    while (offset < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+      const take = Math.min(maxBytes - offset, chunk.length);
+      out.set(chunk.subarray(0, take), offset);
+      offset += take;
+    }
+  } finally { try { await reader.cancel(); } catch (e) {} }
+  return out.slice(0, offset);
+}
+function validSharePngHeader(bytes) {
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (!bytes || bytes.length < 33 || !signature.every((byte, index) => bytes[index] === byte)) return false;
+  if (bytes[8] !== 0 || bytes[9] !== 0 || bytes[10] !== 0 || bytes[11] !== 13) return false;
+  return String.fromCharCode(...bytes.subarray(12, 16)) === "IHDR";
+}
+async function verifyUploadedCard(publicUrl) {
+  const delays = [0, 250, 700];
+  for (const delay of delays) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      const response = await fetch(publicUrl, { headers: { Range: "bytes=0-32" } });
+      const type = response.headers.get("content-type") || "";
+      const header = await readShareResponsePrefix(response, 33);
+      if ((response.status === 200 || response.status === 206) && /^image\/png(?:\s*;|$)/i.test(type) && validSharePngHeader(header)) return true;
+    } catch (e) {}
+  }
+  throw new Error("uploaded card is not publicly readable as a valid PNG");
+}
+async function uploadCard(i, dataUrl, version) {
+  const base = (window.SUPABASE_URL || "").replace(/\/+$/, "");
+  const key = String(window.SUPABASE_ANON_KEY || "");
+  if (!base || !key) throw new Error("card storage is not configured");
+  const path = cardStoragePath(i), blob = cardBlobFromDataUrl(dataUrl);
+  const upload = await fetch(`${base}/storage/v1/object/cards/${path}`, {
+    method: "POST",
+    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "image/png", "x-upsert": "true" },
+    body: blob,
+  });
+  if (!upload.ok) {
+    let detail = ""; try { detail = await upload.text(); } catch (e) {}
+    throw new Error(`card upload failed (${upload.status})${detail ? `: ${detail.slice(0, 180)}` : ""}`);
+  }
+  const publicUrl = `${base}/storage/v1/object/public/cards/${path}?v=${encodeURIComponent(String(version || Date.now()))}`;
+  await verifyUploadedCard(publicUrl);
+  return publicUrl;
+}
+function withShareTimeout(promise, ms = 30000) {
   let timer;
   return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("card preparation timed out")), ms); })])
     .finally(() => clearTimeout(timer));
-}
-function canShareCardFile(file) {
-  try { return !!(file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); }
-  catch (e) { return false; }
 }
 // ---- Organised details (read by the crawler from the listing page; never invented). Standard sections, fixed order.
 const DETAIL_SECTIONS = {
@@ -194,58 +248,55 @@ function shareText(i) {
 function closeWebShareDialog(overlay) {
   if (!overlay) return;
   document.removeEventListener("keydown", overlay._escHandler);
-  if (overlay._objectUrl) { try { URL.revokeObjectURL(overlay._objectUrl); } catch (e) {} }
   overlay.remove();
 }
 
 function showWebShareDialog(payload) {
   const prior = document.getElementById("shShareOverlay");
   if (prior) closeWebShareDialog(prior);
-  const { title, text, url, webFile } = payload;
-  const cleanText = String(text || title || "").replace(url, "").trim();
-  const waText = String(text || title || "") + (String(text || "").includes(url) ? "" : "\n" + url);
-  const fileCanShare = canShareCardFile(webFile);
-  const objectUrl = webFile ? URL.createObjectURL(webFile) : "";
-  const waName = webFile ? "WhatsApp · link only" : "WhatsApp";
+  const { title, text, url, previewImageUrl, description } = payload;
+  const linkText = url || text || "";
+  const cleanText = String(title || "").trim();
   const choices = [
-    { name: waName, icon: "\ud83d\udcac", href: "https://wa.me/?text=" + encodeURIComponent(waText) },
-    { name: "Telegram", icon: "\u2708\ufe0f", href: "https://t.me/share/url?url=" + encodeURIComponent(url) + "&text=" + encodeURIComponent(cleanText) },
-    { name: "Facebook", icon: "\ud83d\udc64", href: "https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(url) },
-    { name: "X / Twitter", icon: "\ud835\udd4f", href: "https://twitter.com/intent/tweet?text=" + encodeURIComponent(cleanText) + "&url=" + encodeURIComponent(url) },
-    { name: "Email", icon: "\u2709\ufe0f", href: "mailto:?subject=" + encodeURIComponent(title || "ScholarHub") + "&body=" + encodeURIComponent(text || url), mail: true },
+    { name: "WhatsApp", icon: "\ud83d\udcac", href: "https://wa.me/?text=" + encodeURIComponent(linkText) },
+    { name: "Telegram", icon: "\u2708\ufe0f", href: "https://t.me/share/url?url=" + encodeURIComponent(linkText) + "&text=" + encodeURIComponent(cleanText) },
+    { name: "Facebook", icon: "\ud83d\udc64", href: "https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(linkText) },
+    { name: "X / Twitter", icon: "\ud835\udd4f", href: "https://twitter.com/intent/tweet?text=" + encodeURIComponent(cleanText) + "&url=" + encodeURIComponent(linkText) },
+    { name: "Email", icon: "\u2709\ufe0f", href: "mailto:?subject=" + encodeURIComponent(title || "ScholarHub") + "&body=" + encodeURIComponent(linkText), mail: true },
   ];
-  const fileBlock = webFile ? `<div class="sh-share-card-preview"><img src="${esc(objectUrl)}" alt="Full ScholarHub-generated share card"><div><b>Generated ScholarHub card</b><span>Attached with the clickable item link when you choose card sharing.</span></div></div>${fileCanShare ? `<button type="button" class="sh-share-primary" id="shShareGeneratedCard">\ud83d\udce4 Share card + link</button>` : `<a class="sh-share-download" href="${esc(objectUrl)}" download="ScholarHub-card.png">\u2b07 Download generated card</a><div class="sh-share-note">This browser cannot attach an image through its share sheet. Download the card, attach it in WhatsApp, and send the link in the same message.</div>`}${fileCanShare ? `<a class="sh-share-download secondary" href="${esc(objectUrl)}" download="ScholarHub-card.png">Download card instead</a>` : ""}` : "";
+  const preview = previewImageUrl ? `<a class="sh-share-preview-card" href="${esc(linkText)}" target="_blank" rel="noopener"><img src="${esc(previewImageUrl)}" alt="ScholarHub-generated card"><div class="sh-share-preview-copy"><b>${esc(title || "ScholarHub opportunity")}</b><span>${esc(description || "Open this opportunity on ScholarHub.")}</span><small>\ud83d\udd17 scholarhub.smartaiintel.com</small></div></a>` : "";
   const overlay = document.createElement("div");
   overlay.id = "shShareOverlay";
   overlay.className = "sh-share-overlay";
-  overlay._objectUrl = objectUrl;
-  overlay.innerHTML = `<section class="sh-share-dialog" role="dialog" aria-modal="true" aria-labelledby="shShareTitle"><button type="button" class="sh-share-close" aria-label="Close">\u00d7</button><div class="sh-share-kicker">SCHOLARHUB SHARE</div><h2 id="shShareTitle">${esc(title || "Share this update")}</h2><p>${webFile ? "Share the full card generated by ScholarHub together with its item link." : "Choose where to share this ScholarHub link."}</p>${fileBlock}<div class="sh-share-grid">${choices.map((c, i) => `<a class="sh-share-choice" href="${esc(c.href)}" ${c.mail ? "" : 'target="_blank" rel="noopener noreferrer"'}><span class="sh-share-icon">${i === 3 ? "X" : c.icon}</span><b>${esc(c.name)}</b></a>`).join("")}<button type="button" class="sh-share-choice copy" id="shCopyShareLink"><span class="sh-share-icon">\ud83d\udd17</span><b>Copy link</b></button></div><div class="sh-share-url" title="${esc(url)}">${esc(url)}</div></section>`;
+  overlay.innerHTML = `<section class="sh-share-dialog" role="dialog" aria-modal="true" aria-labelledby="shShareTitle"><button type="button" class="sh-share-close" aria-label="Close">\u00d7</button><div class="sh-share-kicker">SCHOLARHUB SHARE PREVIEW</div><h2 id="shShareTitle">${esc(title || "Share this update")}</h2><p>One link preview: your app-generated card image, the opportunity snippet, and a single ScholarHub destination.</p>${preview}<button type="button" class="sh-share-primary" id="shSharePreviewLink">Share this preview link</button><div class="sh-share-grid">${choices.map((c, i) => `<a class="sh-share-choice" href="${esc(c.href)}" ${c.mail ? "" : 'target="_blank" rel="noopener noreferrer"'}><span class="sh-share-icon">${i === 3 ? "X" : c.icon}</span><b>${esc(c.name)}</b></a>`).join("")}<button type="button" class="sh-share-choice copy" id="shCopyShareLink"><span class="sh-share-icon">\ud83d\udd17</span><b>Copy link</b></button></div><div class="sh-share-url" title="${esc(linkText)}">${esc(linkText)}</div></section>`;
   const close = () => closeWebShareDialog(overlay);
   overlay.onclick = (event) => { if (event.target === overlay) close(); };
   overlay.querySelector(".sh-share-close").onclick = close;
   overlay.querySelectorAll(".sh-share-choice[href]").forEach((a) => a.addEventListener("click", () => setTimeout(close, 150)));
-  const shareCard = overlay.querySelector("#shShareGeneratedCard");
-  if (shareCard) shareCard.onclick = () => {
+  const shareButton = overlay.querySelector("#shSharePreviewLink");
+  if (shareButton) shareButton.onclick = () => {
+    if (typeof navigator.share !== "function") {
+      alert("Choose WhatsApp below or copy the ScholarHub link.");
+      return;
+    }
     let sharePromise;
-    try { sharePromise = navigator.share({ title: title || "ScholarHub", text, files: [webFile] }); }
+    try { sharePromise = navigator.share({ title: title || "ScholarHub", text: linkText }); }
     catch (error) {
-      console.warn("web card share", error);
-      const note = overlay.querySelector(".sh-share-note");
-      if (note) note.textContent = "Could not share the image from this browser. Download the card and attach it in WhatsApp with the item link.";
+      console.warn("web link share", error);
       return;
     }
     close();
     Promise.resolve(sharePromise).catch((error) => {
-      if (error && error.name !== "AbortError") console.warn("web card share", error);
+      if (error && error.name !== "AbortError") console.warn("web link share", error);
     });
   };
   overlay.querySelector("#shCopyShareLink").onclick = async () => {
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(url);
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(linkText);
       else throw new Error("clipboard unavailable");
-      close(); alert("ScholarHub link copied. Paste it into your channel or message.");
+      close(); alert("ScholarHub link copied.");
     } catch (e) {
-      close(); prompt("Copy this ScholarHub link:", url);
+      close(); prompt("Copy this ScholarHub link:", linkText);
     }
   };
   overlay._escHandler = (event) => { if (event.key === "Escape") close(); };
@@ -259,23 +310,14 @@ async function shareWithFallback(payload) {
   const text = payload.text || payload.url || "";
   try {
     if (isNative && Share && Share.share) {
-      const options = { title, text, dialogTitle: "Share" };
-      if (payload.nativeFileUri) options.files = [payload.nativeFileUri];
-      await Share.share(options);
+      await Share.share({ title, text, dialogTitle: "Share" });
       return true;
     }
   } catch (error) {
     if (/cancel|abort/i.test(String(error && (error.message || error.code || error.name || error)))) return false;
     console.warn("native share", error);
-    if (isNative && Share && Share.share && payload.nativeFileUri) {
-      try { await Share.share({ title, text, dialogTitle: "Share" }); return true; }
-      catch (fallbackError) {
-        if (/cancel|abort/i.test(String(fallbackError && (fallbackError.message || fallbackError.code || fallbackError.name || fallbackError)))) return false;
-        console.warn("native text-only fallback", fallbackError);
-      }
-    }
   }
-  if (!isNative && payload.webFile) {
+  if (!isNative && payload.previewImageUrl) {
     showWebShareDialog(payload);
     return false;
   }
@@ -287,7 +329,7 @@ async function shareWithFallback(payload) {
   } catch (e) {
     if (e && e.name === "AbortError") return false;
   }
-  showWebShareDialog({ title, text, url: payload.url || "" });
+  showWebShareDialog(payload);
   return false;
 }
 
@@ -297,34 +339,20 @@ let shareBusy = false;
 async function shareItem(i) {
   if (shareBusy) return;
   shareBusy = true;
-  const title = i.title || "ScholarHub update";
-  const url = shareLink(i);
-  const text = shareText(i);
+  const title = i.title || "ScholarHub opportunity";
+  const version = String(Date.now());
+  const url = shareLink(i, version);
+  const description = String(i.summary || "Explore this opportunity on ScholarHub.").slice(0, 260);
   try {
     const imageData = await withShareTimeout(cardImage(i));
-    if (isNative && Share && Filesystem) {
-      try {
-        const nativeFileUri = await writeNativeShareCard(imageData);
-        await shareWithFallback({ title, text, url, nativeFileUri });
-      } catch (error) {
-        console.warn("share card attachment", error);
-        await shareWithFallback({ title, text, url });
-      }
-      return;
-    }
-    try {
-      const webFile = webShareCardFile(imageData);
-      showWebShareDialog({ title, text, url, webFile });
-    } catch (error) {
-      console.warn("web card attachment", error);
-      showWebShareDialog({ title, text, url });
-    }
+    const previewImageUrl = await withShareTimeout(uploadCard(i, imageData, version), 20000);
+    const payload = { title, text: url, url, previewImageUrl, description };
+    if (isNative && Share && Share.share) await shareWithFallback(payload);
+    else showWebShareDialog(payload);
   } catch (error) {
-    console.warn("share card preparation", error);
-    await shareWithFallback({ title, text, url });
-  } finally {
-    shareBusy = false;
-  }
+    console.warn("share preview preparation", error);
+    alert("The ScholarHub preview card could not be prepared. Please check your connection and try sharing again.");
+  } finally { shareBusy = false; }
 }
 
 // Deep link: open a specific scholarship by id (from a shared link)
