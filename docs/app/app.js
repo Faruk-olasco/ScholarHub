@@ -128,10 +128,13 @@ function cardStoragePath(i) {
   const folder = i._sec === "jobs" ? "jobs" : i._sec === "tech" ? "tech_news" : i._sec === "news" ? "school_news" : i._sec === "cbt" ? "cbt" : "s";
   return `${folder}/${encodeURIComponent(i.id)}.png`;
 }
-function cardBlobFromDataUrl(dataUrl) {
+function cardFileFromDataUrl(dataUrl) {
   const base64 = shareCardBase64(dataUrl), binary = atob(base64), bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   if (bytes.length < 57) throw new Error("generated card PNG is unexpectedly small");
+  // CapacitorHttp's native fetch bridge serializes File bodies as base64 binary. A plain Blob can arrive as {} on Android.
+  if (typeof File === "function") return new File([bytes], "scholarhub-share-card.png", { type: "image/png" });
+  if (isNative) throw new Error("This app cannot upload a binary PNG; please update ScholarHub.");
   return new Blob([bytes], { type: "image/png" });
 }
 async function readShareResponsePrefix(response, maxBytes = 33) {
@@ -174,11 +177,11 @@ async function uploadCard(i, dataUrl, version) {
   const base = (window.SUPABASE_URL || "").replace(/\/+$/, "");
   const key = String(window.SUPABASE_ANON_KEY || "");
   if (!base || !key) throw new Error("card storage is not configured");
-  const path = cardStoragePath(i), blob = cardBlobFromDataUrl(dataUrl);
+  const path = cardStoragePath(i), file = cardFileFromDataUrl(dataUrl);
   const upload = await fetch(`${base}/storage/v1/object/cards/${path}`, {
     method: "POST",
     headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "image/png", "x-upsert": "true" },
-    body: blob,
+    body: file,
   });
   if (!upload.ok) {
     let detail = ""; try { detail = await upload.text(); } catch (e) {}
@@ -351,7 +354,8 @@ async function shareItem(i) {
     else showWebShareDialog(payload);
   } catch (error) {
     console.warn("share preview preparation", error);
-    alert("The ScholarHub preview card could not be prepared. Please check your connection and try sharing again.");
+    const reason = String(error && error.message || error || "Unknown error").slice(0, 220);
+    alert(`The ScholarHub preview could not be uploaded: ${reason}. The link was not shared.`);
   } finally { shareBusy = false; }
 }
 
