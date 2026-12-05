@@ -1,0 +1,6 @@
+supabase>=2.4
+feedparser
+requests
+beautifulsoup4
+python-dateutil
+google-auth

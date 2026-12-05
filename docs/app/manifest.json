@@ -1,0 +1,18 @@
+{
+  "name": "ScholarHub — Scholarships, News, Jobs & CBT",
+  "short_name": "ScholarHub",
+  "description": "Fully funded scholarships worldwide, Nigerian school news, tech updates, graduate jobs, and scheduled CBT practice with live leaderboards.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1a3a",
+  "theme_color": "#0b1a3a",
+  "icons": [
+    {
+      "src": "../icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
