@@ -264,6 +264,8 @@ async function initAds() {
 }
 // ---- Native (in-feed) ads: real ad cards between scholarship cards, rendered by the Google SDK ----
 let nativeFeed = null;
+let syncNativeFeedVisibility = () => {};
+let syncDetailAdVisibility = () => {};
 // same look as our cards: white, 14px corners, thin border, bold dark title, grey body, blue button
 const AD_CARD_STYLE = { backgroundColor: "#ffffff", cornerRadius: 14, borderColor: "#e2e8f0", borderWidth: 1, headlineColor: "#0f172a", headlineFontSize: 15, bodyColor: "#334155", bodyFontSize: 13, callToActionBackgroundColor: "#0284c7", callToActionTextColor: "#ffffff" };
 function collapseAdSlot(ev) { const el = document.querySelector(`capacitor-admob-native[slot-key="${ev.slotKey}"]`); if (el && el.parentElement) el.parentElement.style.display = "none"; }
@@ -277,18 +279,24 @@ async function initNativeAds() {
     });
     // if an ad can't be filled, collapse its slot so there is no empty box in the list
     try { nativeFeed.addListener(AdMobJS.NativeAdPluginEvents.FailedToLoad, collapseAdSlot); } catch (e) {}
-    // native ads float above the page \u2013 hide them whenever a sheet (detail/filters/alerts/admin) is open
+    // Native in-feed ads stay paused while Watch is active, a sheet covers the page, or the app is backgrounded.
     const sheets = document.querySelectorAll(".sheet");
     let paused = false;
-    const sync = async () => { const open = [...sheets].some((x) => !x.classList.contains("hidden")); if (open && !paused) { paused = true; try { await nativeFeed.pause(); } catch (e) {} } else if (!open && paused) { paused = false; try { nativeFeed.resume(); } catch (e) {} } };
+    const sync = async () => {
+      const covered = state.tab === "watch" || document.hidden || [...sheets].some((x) => !x.classList.contains("hidden"));
+      if (covered && !paused) { paused = true; try { await nativeFeed.pause(); } catch (e) {} }
+      else if (!covered && paused) { paused = false; try { await nativeFeed.resume(); } catch (e) {} }
+    };
+    syncNativeFeedVisibility = sync;
     new MutationObserver(sync).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["class"] });
     document.addEventListener("visibilitychange", sync);
+    void sync();
     if (state.tab === "forum" && window.FORUM && FORUM.renderIfIdle) FORUM.renderIfIdle();
-    else if (state.items.length) { if (isNewsTab()) renderNews(); else render(); } // slots become live
+    else if (state.tab !== "watch" && state.items.length) { if (isNewsTab()) renderNews(); else render(); } // slots become live
   } catch (e) { console.warn("native ads", e); nativeFeed = null; }
   initDetailAd();
 }
-const nativeSlot = (i) => (nativeFeed ? `<div class="card ad-slot"><capacitor-admob-native feed-id="list" slot-key="ad-${esc(i.id)}" style="display:block;height:300px"></capacitor-admob-native></div>` : "");
+const nativeSlot = (i) => (nativeFeed && state.tab !== "watch" ? `<div class="card ad-slot"><capacitor-admob-native feed-id="list" slot-key="ad-${esc(i.id)}" style="display:block;height:300px"></capacitor-admob-native></div>` : "");
 // ---- One ad inside the detail sheet (under the description, above the Apply button). Separate feed so it is not paused with the list ads.
 let detailFeed = null;
 async function initDetailAd() {
@@ -301,12 +309,14 @@ async function initDetailAd() {
     let paused = false;
     const sync = async () => {
       if ($("#detail").classList.contains("hidden")) document.querySelectorAll('capacitor-admob-native[feed-id="detail"]').forEach((el) => el.parentElement && el.parentElement.remove()); // sheet closed -> drop the ad
-      const cover = document.hidden || others.some((x) => !x.classList.contains("hidden")); if (cover && !paused) { paused = true; try { await detailFeed.pause(); } catch (e) {} } else if (!cover && paused) { paused = false; try { detailFeed.resume(); } catch (e) {} } };
+      const cover = document.hidden || state.tab === "watch" || others.some((x) => !x.classList.contains("hidden")); if (cover && !paused) { paused = true; try { await detailFeed.pause(); } catch (e) {} } else if (!cover && paused) { paused = false; try { await detailFeed.resume(); } catch (e) {} } };
+    syncDetailAdVisibility = sync;
     new MutationObserver(sync).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["class"] });
     document.addEventListener("visibilitychange", sync);
+    void sync();
   } catch (e) { console.warn("detail ad", e); detailFeed = null; }
 }
-const detailSlot = (i) => (detailFeed ? `<div class="card ad-slot" style="margin:14px 0"><capacitor-admob-native feed-id="detail" slot-key="d-${esc(i.id)}" style="display:block;height:300px"></capacitor-admob-native></div>` : "");
+const detailSlot = (i) => (detailFeed && state.tab !== "watch" ? `<div class="card ad-slot" style="margin:14px 0"><capacitor-admob-native feed-id="detail" slot-key="d-${esc(i.id)}" style="display:block;height:300px"></capacitor-admob-native></div>` : "");
 // ---- App Open ad: cold launch (behind a short branded loading screen) + when the user comes back to the app ----
 function initAppOpen() {
   const load = AdMob && (AdMob.loadAppOpen || AdMob.prepareAppOpen); // plugin v8 = loadAppOpen
@@ -314,7 +324,12 @@ function initAppOpen() {
   const opts = { adId: window.ADMOB.testing ? "ca-app-pub-3940256099942544/9257395921" : window.ADMOB.appOpenId };
   let ready = false, lastShown = 0;
   const prep = () => load.call(AdMob, opts).then(() => (ready = true)).catch(() => (ready = false));
-  const show = async () => { ready = false; try { await AdMob.showAppOpen(); lastShown = Date.now(); } catch (e) {} prep(); };
+  const show = async () => {
+    if (state.tab === "watch") { ready = false; return; }
+    ready = false;
+    try { await AdMob.showAppOpen(); lastShown = Date.now(); } catch (e) {}
+    prep();
+  };
   // cold launch: wait up to 4s for the ad behind the loading screen; if it isn't ready by then, start the app without it
   const boot = $("#boot");
   const hideBoot = () => { if (boot) { boot.classList.add("out"); setTimeout(() => boot.remove(), 350); } };
@@ -324,15 +339,16 @@ function initAppOpen() {
   setTimeout(finish, 4000);
   CapApp.addListener("appStateChange", async ({ isActive }) => {
     if (!isActive) return;
+    if (state.tab === "watch") { ready = false; return; }
     if (ready && Date.now() - lastShown > 20 * 60000) await show(); else if (!ready) prep();
   });
 }
 // Interstitial: first scholarship opened / tab switch / 2nd+ "Load more" in this session, then at most one every M minutes (all triggers share the cap)
 // (never on app launch itself \u2013 AdMob policy forbids interstitials on load)
 let lastInterstitialAt = 0;
-async function maybeInterstitial() {
+async function maybeInterstitial(previousTab) {
   state.detailOpens++;
-  if (!isNative || !AdMob) return;
+  if (!isNative || !AdMob || state.tab === "watch" || previousTab === "watch") return;
   const gapMs = (window.ADMOB.interstitialMinGapMin || 10) * 60000;
   if (lastInterstitialAt && Date.now() - lastInterstitialAt < gapMs) return;
   try { await AdMob.showInterstitial(); lastInterstitialAt = Date.now(); await AdMob.prepareInterstitial({ adId: window.ADMOB.interstitialId, isTesting: window.ADMOB.testing }); } catch (e) {}
@@ -507,6 +523,8 @@ function setMode() {
   document.body.classList.toggle("mode-watch", state.tab === "watch");
   document.body.classList.toggle("mode-cbt", state.tab === "cbt"); if (state.tab !== "cbt") document.body.classList.remove("cbt-test");
   document.body.classList.toggle("mode-forum", state.tab === "forum");
+  void syncNativeFeedVisibility();
+  void syncDetailAdVisibility();
   document.querySelectorAll(".hubbtn").forEach((b) => b.classList.toggle("on", (state.tab === "news" && b.id === "newsBtn") || (state.tab === "tech" && b.id === "techBtn") || (state.tab === "jobs" && b.id === "jobsBtn") || (state.tab === "cbt" && b.id === "cbtBtn") || (state.tab === "forum" && b.id === "forumBtn") || (!isNewsTab() && state.tab !== "cbt" && state.tab !== "forum" && state.tab !== "watch" && b.id === "schBtn")));
   if (state.tab === "jobs" || state.tab === "cbt" || state.tab === "forum") document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on")); // Jobs / CBT / Forum have no bottom tab
   const jk = $("#jobKindBar"); if (jk) jk.classList.toggle("hidden", state.tab !== "jobs");
@@ -831,14 +849,25 @@ let ptrY = 0, ptrOn = false;
 document.addEventListener("touchstart", (e) => { ptrY = e.touches[0].clientY; ptrOn = window.scrollY <= 0; }, { passive: true });
 document.addEventListener("touchmove", (e) => { if (!ptrOn) return; const d = e.touches[0].clientY - ptrY; if ($("#ptr")) $("#ptr").style.height = Math.min(Math.max(d / 2, 0), 60) + "px"; }, { passive: true });
 document.addEventListener("touchend", (e) => { const d = e.changedTouches[0].clientY - ptrY; if ($("#ptr")) $("#ptr").style.height = "0px"; if (ptrOn && d > 110) refresh(); ptrOn = false; }, { passive: true });
-document.querySelectorAll(".tabs [data-tab]").forEach((b) => (b.onclick = () => { document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on")); b.classList.add("on"); const wasNews = isNewsTab(); state.tab = b.dataset.tab; if (wasNews !== isNewsTab() && state.q) { state.q = ""; $("#q").value = ""; } setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(); })); // tab switch = natural break point
+document.querySelectorAll(".tabs [data-tab]").forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.remove("on"));
+    b.classList.add("on");
+    const previousTab = state.tab;
+    const wasNews = isNewsTab();
+    state.tab = b.dataset.tab;
+    if (wasNews !== isNewsTab() && state.q) { state.q = ""; $("#q").value = ""; }
+    setMode(); load(); window.scrollTo(0, 0);
+    maybeInterstitial(previousTab); // Watch entry and exit are ad-free
+  };
+}); // tab switch = natural break point except Watch
 if ($("#schBtn")) $("#schBtn").onclick = () => document.querySelector('.tabs [data-tab="all"]').click();
 if ($("#newsBtn")) $("#newsBtn").onclick = () => document.querySelector('.tabs [data-tab="news"]').click();
 if ($("#techBtn")) $("#techBtn").onclick = () => document.querySelector('.tabs [data-tab="tech"]').click();
 if ($("#jobKind")) $("#jobKind").onchange = () => { state.jobKind = $("#jobKind").value; load(); window.scrollTo(0, 0); }; // category change: plain reload, no ad
-if ($("#jobsBtn")) $("#jobsBtn").onclick = () => { if (state.tab === "jobs") return; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "jobs"; setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(); };
-if ($("#cbtBtn")) $("#cbtBtn").onclick = () => { if (state.tab === "cbt") return; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "cbt"; setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(); }; // CBT Practice (section switch = same rule as the other hub buttons)
-if ($("#forumBtn")) $("#forumBtn").onclick = () => { if (state.tab === "forum") return; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "forum"; setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(); }; // Student Forum
+if ($("#jobsBtn")) $("#jobsBtn").onclick = () => { if (state.tab === "jobs") return; const previousTab = state.tab; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "jobs"; setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(previousTab); };
+if ($("#cbtBtn")) $("#cbtBtn").onclick = () => { if (state.tab === "cbt") return; const previousTab = state.tab; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "cbt"; setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(previousTab); }; // CBT Practice (section switch = same rule as the other hub buttons)
+if ($("#forumBtn")) $("#forumBtn").onclick = () => { if (state.tab === "forum") return; const previousTab = state.tab; if (state.q) { state.q = ""; $("#q").value = ""; } state.tab = "forum"; setMode(); load(); window.scrollTo(0, 0); maybeInterstitial(previousTab); }; // Student Forum
 $("#filtersBtn").onclick = () => $("#sheet").classList.remove("hidden");
 $("#apply").onclick = () => { state.level = $("#fLevel").value; state.funding = $("#fFunding").value; state.tier = $("#fTier").value; state.country = $("#fCountry").value.trim(); state.added = +($("#fAdded").value || 0); state.dlFrom = $("#fFrom").value; state.dlTo = $("#fTo").value; state.expired = $("#fExpired").checked ? 1 : 0; $("#sheet").classList.add("hidden"); load(); };
 $("#clear").onclick = () => { ["fLevel", "fFunding", "fTier", "fAdded", "fFrom", "fTo"].forEach((id) => ($("#" + id).value = "")); $("#fCountry").value = ""; $("#fExpired").checked = false; };

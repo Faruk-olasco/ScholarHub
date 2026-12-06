@@ -6,6 +6,7 @@ Included:
 - Watch Shorts-style feed for web/mobile, without per-video source labels; the rolling feed is populated only from approved RSS channels.
 - Watch Like/Comments/Open shortcuts that open the selected video through the app browser helper.
 - Watch-only styles/navigation, lazy player loading, a 500-item local cache, and the source-only RSS Worker/config/docs. Like/comment actions are completed on the original video page, not directly inside the Watch feed.
+- In Watch, the existing mobile bottom banner remains; interstitials are skipped on entry/exit and during the tab, native in-feed/detail ads are paused or omitted, and App Open ads are suppressed while Watch is active.
 - CBT web/mobile timing logic plus the SQL migration and application-order documentation.
 
 Sharing is intentionally untouched: the existing SHARE_URL, item-share helper, share routes, existing Workers, and card bucket are preserved.
