@@ -11,7 +11,7 @@ routes = [
 #   npx wrangler kv namespace create WATCH_FEED_KV
 [[kv_namespaces]]
 binding = "WATCH_FEED_KV"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "19049337268b4ac68986d089ea017b83"
 
 [triggers]
 # YouTube channel feeds are polled four times daily (UTC); Lagos is UTC+1.
